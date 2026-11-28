@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.4
+
+### Changed
+
+- **Controls in a row share one height.** koan-kit-web 0.11.2 gives fields, selects and buttons one height at each size, so a download's actions and the destination picker's field and buttons line up rather than each taking its height from its own type and padding.
+
 ## 0.10.3
 
 ### Fixed
