@@ -532,7 +532,7 @@ The server ends each stream after five minutes (`PACE` in
 `src/web/stream.rs`, through askama_datastar's `paced`), and the page opens the
 next. A socket that died without either end noticing would otherwise hold its
 viewer, and with it the poller's busy rate, for as long as TCP takes to give
-up. The lifetime is longer than slsk-mcp's minute because the bars stand still
+up. The lifetime is longer than séanced's minute because the bars stand still
 for the few seconds before `reopen` sees the old stream has ended.
 
 ## Seeding, and why cancel has two meanings
