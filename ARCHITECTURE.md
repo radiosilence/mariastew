@@ -5,7 +5,7 @@ watching them download, the tasks that carry an add through to a narrowed
 download, and a notifier. aria2 holds all the state; nothing is persisted on
 this side. This document describes how the service is put together, and the
 web UI in detail, which is built the way radiosilence's other server-rendered
-apps are ([slsk-mcp's ARCHITECTURE.md](https://github.com/radiosilence/slsk-mcp/blob/main/ARCHITECTURE.md)
+apps are ([séanced's ARCHITECTURE.md](https://github.com/radiosilence/seanced/blob/main/ARCHITECTURE.md)
 is the model). Why the service behaves as it does (the polling rates, what a
 row's status means, why cancel has two meanings) is in
 [docs/design.md](docs/design.md).
@@ -69,7 +69,7 @@ Downloads is `page/downloads.rs`, `stream/downloads.rs` and
 `templates/downloads/`. The add sheet and the destination picker are parts of
 that page, so they are its submodules (`page/downloads/add.rs`) with templates
 beside its own (`templates/downloads/add.html`). With one page and one stream
-there is no `Page` or `Live` trait as slsk-mcp has; a second page would bring
+there is no `Page` or `Live` trait as séanced has; a second page would bring
 them.
 
 ### The route table
