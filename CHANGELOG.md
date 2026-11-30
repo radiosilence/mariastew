@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.6
+
+### Changed
+
+- **mimalloc is the global allocator.** It is faster than musl's allocator under concurrent load and returns freed memory to the system.
+
 ## 0.10.5
 
 ### Fixed
