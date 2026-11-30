@@ -24,6 +24,7 @@ url = "2.5.8"
 async-stream = "0.3.6"
 futures-util = { version = "0.3", default-features = false }
 axum-extra = { version = "0.12.6", features = ["form"] }
+mimalloc = "0.1.52"
 
 [dev-dependencies]
 # `oneshot`, to drive the router in a test without binding a port.
