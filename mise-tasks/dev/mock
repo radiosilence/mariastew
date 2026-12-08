@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run mariastew against the mock aria2, which serves every download state at once"
+#MISE env={ARIA2_RPC_URL = "http://127.0.0.1:6801/jsonrpc"}
+set -euo pipefail
+docker compose --profile mock up --build --scale aria2=0

@@ -1,4 +1,5 @@
 #!/usr/bin/env -S node --experimental-strip-types
+#MISE description="Populate the local tv/movies roots with names shaped like the real library"
 /**
  * Creates adversarial directory names to test layout: CJK brackets, consecutive
  * spaces, www. prefix, square brackets, commas, names >70 chars. Generated with

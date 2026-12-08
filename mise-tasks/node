@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Install the Node packages: Tailwind, the bundler and the linters"
+set -euo pipefail
+aube install --frozen-lockfile

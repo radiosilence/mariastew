@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Wipe the local tv/movies roots and reseed from scratch"
+set -euo pipefail
+./scripts/seed-dev-fixtures.ts --reset

@@ -144,7 +144,7 @@ Every pull request adds a changelog fragment under `changelog.d/unreleased/`
 generated from them and never edited by hand, so open pull requests do not
 conflict on it.
 
-To release, run `just release patch|minor|major` (or an exact version), or the
+To release, run `mise run release patch|minor|major` (or an exact version), or the
 Release workflow from the Actions tab. Either opens a `release-vX.Y.Z` pull
 request that bumps `Cargo.toml`, `deploy/pulumi/package.json` and
 `APP_VERSION` together and turns the fragments into the release; the `Version`

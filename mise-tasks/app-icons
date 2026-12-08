@@ -1,5 +1,5 @@
 #!/usr/bin/env -S node --experimental-strip-types
-
+#MISE description="Render icons/icon.svg into the favicon, apple-touch and manifest icons (needs `brew install librsvg`)"
 /**
  * Renders `icons/icon.svg` into everything `templates/page.html` links, with
  * `rsvg-convert` (brew install librsvg). The outputs are committed, so neither

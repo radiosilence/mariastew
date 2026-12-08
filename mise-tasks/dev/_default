@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run mariastew and aria2 locally against a debug build (needs docker)"
+set -euo pipefail
+docker compose up --build
