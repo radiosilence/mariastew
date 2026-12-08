@@ -9,7 +9,7 @@ services:
   # Guarantees `docker compose up` alone gives a populated, realistic
   # library — an empty picker that looks like a working picker is worse
   # than an error, and "run this other command first" is how that happens.
-  # Runs the same mise-tasks/seed/_default as `mise run seed`
+  # Runs the same scripts/seed-dev-fixtures.ts as `mise run seed`
   # (mounted read-only, single source of truth) against the same bind
   # mounts mariastew and aria2 use below, and exits; mariastew waits for it
   # to succeed before starting. Idempotent, so this costs nothing on a
@@ -24,7 +24,7 @@ services:
     volumes:
       - ./scripts:/app/scripts:ro
       - ./dev-data:/app/dev-data
-    command: ["node", "--experimental-strip-types", "mise-tasks/seed/_default"]
+    command: ["node", "--experimental-strip-types", "scripts/seed-dev-fixtures.ts"]
 
   # Owns the shared network namespace and the published port, mirroring the
   # pod: one image, two containers, aria2's RPC reachable only from
