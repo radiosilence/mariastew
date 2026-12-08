@@ -9,7 +9,7 @@ node_modules/
 dist/
 
 # docker-compose's bind-mounted roots: real downloads plus the directory
-# tree mise-tasks/seed/_default generates. Neither belongs in git.
+# tree scripts/seed-dev-fixtures.ts generates. Neither belongs in git.
 dev-data/
 
 # Deliberately not ignored, though it is built: `assets/app-<hash>.js` is what
