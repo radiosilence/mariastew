@@ -8,7 +8,7 @@
  * exactly which build you get. CI refuses a release where `Cargo.toml`,
  * `package.json` and this disagree.
  */
-export const APP_VERSION = "0.10.7";
+export const APP_VERSION = "0.10.8";
 
 export const VERSIONS = {
   mariastew: `ghcr.io/radiosilence/mariastew:${APP_VERSION}`,
