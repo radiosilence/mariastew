@@ -1,9 +1,9 @@
 /*
- * mariastew's stylesheet, compiled by Tailwind into assets/app.css (`just css`). The compiled file is committed: the
+ * mariastew's stylesheet, compiled by Tailwind into assets/app.css (`mise run web:css`). The compiled file is committed: the
  * binary embeds it, and building mariastew must not need Node.
  *
  * The look is kōan's (radiosilence/koan, docs/design/koan-theme.md). The koan-kit-web crate's components write the
- * controls and its stylesheet, imported from the crate's source through the `kit` link `just kit` makes, draws them, so
+ * controls and its stylesheet, imported from the crate's source through the `kit` link `mise run kit` makes, draws them, so
  * one version in Cargo.lock names both. What is here is only what is particular to mariastew: its accent and the
  * watermark.
  *

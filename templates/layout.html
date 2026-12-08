@@ -8,7 +8,7 @@
     }}
     {#- The SVG is what every browser here uses; the `.ico` is for Windows and for anything that asks before it has
         parsed this. The apple-touch icon and the manifest's maskable pair are drawn full-bleed, since iOS and Android
-        round a home screen icon themselves (scripts/gen-app-icons.ts). #}
+        round a home screen icon themselves (mise-tasks/app-icons). #}
     <link rel="icon" href="{{ self.asset("/assets/favicon.ico") }}" sizes="32x32">
     <link rel="icon" href="{{ self.asset("/assets/icon.svg") }}" type="image/svg+xml">
     <link rel="apple-touch-icon" href="{{ self.asset("/assets/apple-touch-icon.png") }}">

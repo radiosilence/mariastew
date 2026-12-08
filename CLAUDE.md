@@ -15,7 +15,7 @@ field a person controls goes in the escaping guard (`src/web/escaping.rs`).
 ## Building
 
 `cargo build` needs no Node: the stylesheet is committed. After changing a
-template or `styles/`, run `just css`. See docs/frontend.md.
+template or `styles/`, run `mise run web:css`. See docs/frontend.md.
 
 ## Changes
 

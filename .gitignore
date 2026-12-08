@@ -9,12 +9,12 @@ node_modules/
 dist/
 
 # docker-compose's bind-mounted roots: real downloads plus the directory
-# tree scripts/seed-dev-fixtures.ts generates. Neither belongs in git.
+# tree mise-tasks/seed/_default generates. Neither belongs in git.
 dev-data/
 
 # Deliberately not ignored, though it is built: `assets/app-<hash>.js` is what
 # `include_bytes!` reads at compile time and `build.rs` names, so a checkout
 # without it does not compile. Same standing as `assets/app.css`.
 
-# The link `just kit` makes to koan-kit-web's source.
+# The link `mise run kit` makes to koan-kit-web's source.
 /styles/kit

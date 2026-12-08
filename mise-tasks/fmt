@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Format the TypeScript and the templates"
+set -euo pipefail
+./node_modules/.bin/oxfmt scripts deploy/pulumi/src
+askama-analyzer fmt

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Type check the deploy chart"
+set -euo pipefail
+./deploy/pulumi/node_modules/.bin/tsc -p deploy/pulumi/tsconfig.json

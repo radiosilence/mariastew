@@ -127,7 +127,7 @@ the page's background in the gap.
 That is why there are two of each size rather than one declared `any
 maskable`: a single full-bleed icon doing both jobs is a bare square
 everywhere it is not masked. And it is why `icon.svg` keeps its tile and its
-mark as separate elements, so `scripts/gen-app-icons.ts` can compose the
+mark as separate elements, so `mise run app-icons` can compose the
 full-bleed variants from `#mark` rather than from a second drawing to keep in
 step.
 
@@ -151,7 +151,7 @@ lacks is added to the kit rather than here.
 
 The kit removes Tailwind's palette, radii, shadows, blurs and type sizes, so a
 class such as `text-sm` or `rounded-lg` compiles to nothing and silently loses
-its style. `just css` runs the kit's `kit-check` over `templates/`, `src/` and
+its style. `mise run web:css` runs the kit's `kit-check` over `templates/`, `src/` and
 `web/` first and fails on any class outside the kit; a deliberate exception is
 marked `kit: raw` with its reason.
 Geist Mono throughout, square corners, no shadows, blur or gradients, regions
@@ -185,7 +185,7 @@ The output (`assets/app.css`) is committed, so `cargo build` needs no Node
 toolchain; only editing a template or `styles/app.css` does:
 
 ```sh
-just css
+mise run web:css
 ```
 
 This installs the Node packages, links `styles/kit` to the koan-kit-web crate's

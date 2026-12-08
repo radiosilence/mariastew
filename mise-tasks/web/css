@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Check the markup against the kōan web kit and compile styles/ into assets/app.css"
+#MISE depends=["node"]
+#
+# Check the markup against the kōan web kit and compile styles/ into assets/app.css. The output is committed because the
+# server embeds it; CI fails a build where it is stale, or where a template or the Rust that writes markup uses a class
+# outside the kit.
+set -euo pipefail
+mise run kit
+node styles/kit/kit-check.mjs templates src
+./node_modules/.bin/tailwindcss --input styles/app.css --output assets/app.css --minify

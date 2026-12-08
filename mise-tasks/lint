@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Lint and format-check the TypeScript"
+set -euo pipefail
+./node_modules/.bin/oxlint --deny-warnings scripts deploy/pulumi/src
+./node_modules/.bin/oxfmt --check scripts deploy/pulumi/src

@@ -195,7 +195,7 @@ request runs; a download's buttons share a `busy_key` of its gid, so pressing
 one disables the other and its status turns while either runs, and the
 picker's controls share one key, so a second press while a folder is read does
 nothing, and the listing being left sits under the kit's `Cover` for that
-key. The stylesheet is compiled from the crate's own source (`just kit`
+key. The stylesheet is compiled from the crate's own source (`mise run kit`
 links it), so one version in `Cargo.lock` names both the markup and the rules
 that draw it. What the kit cannot yet express is tracked on
 radiosilence/koan#2365.
