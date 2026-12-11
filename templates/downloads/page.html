@@ -3,13 +3,11 @@
 {%
     filter kit::wrap(
         kit::TopBar::new("mariastew", "/")
-            .release(
-                kit::Release::new(
-                    "mariastew",
-                    self.version(),
-                    "https://github.com/radiosilence/mariastew",
-                ),
-            ),
+            .release(kit::Release::new(
+                "mariastew",
+                self.version(),
+                "https://github.com/radiosilence/mariastew",
+            )),
     )
 %}
   {{ kit::Button::primary("add a download").icon(kit::icon::PLUS).opens("add").class("flex-1") }}
