@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.9
+
+### Changed
+
+- **A top bar holds the name, the version and the add button,** and stays in view as the list scrolls. The version was in the footer.
+
+### Internal
+
+- **Shared release tasks.** `changelog`, `release` and a new `unreleased` (what is waiting to be released; exit 1 when nothing is) come from radiosilence/repo-tools at a pinned commit, in place of copies that had drifted.
+- **Shared tasks from repo-tools' main.** `changelog`, `unreleased`, `release`, `fmt`, `audit` and `setup:hooks` come from radiosilence/repo-tools as a whole directory, so new shared tasks arrive without a change here; a task of the same name here still wins.
+
 ## 0.10.8
 
 ### Internal
