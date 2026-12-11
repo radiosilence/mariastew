@@ -1,0 +1,1 @@
+- **A top bar holds the name, the version and the add button,** and stays in view as the list scrolls. The version was in the footer.
