@@ -57,6 +57,13 @@ impl Page {
         };
         (Page { list }, seen)
     }
+
+    /// The build serving this page: `Cargo.toml`'s version is what a release
+    /// is here, so it is the same string the image tag and the GitHub release
+    /// carry, neither of which is visible from a phone.
+    fn version(&self) -> &'static str {
+        env!("CARGO_PKG_VERSION")
+    }
 }
 
 /// The list, `#downloads`: every download, or what stands in for none. Sent
