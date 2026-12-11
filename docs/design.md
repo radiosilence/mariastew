@@ -22,8 +22,9 @@ claim stops being true — see the first-tick note under **Polling**.
 
 ## What a row says it is doing
 
-A collapsed row answers "how is it going" — name, state, the transfer and the
-destination. The transfer is koan-kit-web's `Transfer`: the bar, the bytes done
+A row is the kit's `Card`, as séanced's downloads are. In the open it answers
+"how is it going" — name, state, the destination and the transfer — and offers
+its buttons; what aria2 is doing is in disclosures beneath. The transfer is koan-kit-web's `Transfer`: the bar, the bytes done
 of the total, and the current rate and time left, which are there because a bar
 raises "will this be done tonight" and cannot settle it; behind a tap they were
 one tap too many. The rate and the time left are absent rather than zeroed when
@@ -89,7 +90,7 @@ than a percentage:
 
 ### The Logs panel
 
-Per torrent, in the expanded row: the account of what happened to it, kept in
+Per torrent, in the row: the account of what happened to it, kept in
 memory by `src/activity.rs`. It exists because the interesting part of adding
 a magnet happens *here* and aria2 has never heard of it — `add::start`
 runs detached from the request that started it, and its resolve, its file

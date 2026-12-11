@@ -1,6 +1,6 @@
 {#- The warning lives in here rather than beside the header because it is a statement about the list, and the list is
     what is sent again when that changes. #}
-<section id="downloads" class="flex flex-col p-4" aria-label="downloads">
+<section id="downloads" class="flex flex-col gap-3 p-4" aria-label="downloads">
   {%- if unreachable %}
     {{
         kit::Notice::warn(
