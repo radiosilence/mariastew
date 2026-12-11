@@ -7,7 +7,7 @@ edition = "2024"
 anyhow = "1.0.104"
 askama = "0.16.1"
 askama_datastar = "0.3.2"
-koan-kit-web = "0.11.4"
+koan-kit-web = "0.12.0"
 axum = "0.8"
 base64 = "0.23.1"
 reqwest = { version = "0.13", default-features = false, features = ["form", "json", "rustls"] }
@@ -29,3 +29,6 @@ mimalloc = "0.1.52"
 [dev-dependencies]
 # `oneshot`, to drive the router in a test without binding a port.
 tower = { version = "0.5", features = ["util"] }
+
+[patch.crates-io]
+koan-kit-web = { git = "https://github.com/radiosilence/koan", branch = "version-in-header" }

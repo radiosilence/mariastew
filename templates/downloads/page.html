@@ -1,8 +1,19 @@
-{#- The header is the primary action: the person knows what they opened, and a name would spend the vertical space a
-    phone in portrait can least afford. The sheet reads its body from `/add` as it opens. #}
-<header class="border-b border-rule p-4">
-  {{ kit::Button::primary("add a download").icon(kit::icon::PLUS).opens("add").class("w-full") }}
-</header>
+{#- The bar is the name and the primary action on one row, since a phone in portrait can least afford vertical space.
+    The sheet reads its body from `/add` as it opens. #}
+{%
+    filter kit::wrap(
+        kit::TopBar::new("mariastew", "/")
+            .release(
+                kit::Release::new(
+                    "mariastew",
+                    self.version(),
+                    "https://github.com/radiosilence/mariastew",
+                ),
+            ),
+    )
+%}
+  {{ kit::Button::primary("add a download").icon(kit::icon::PLUS).opens("add").class("flex-1") }}
+{% endfilter %}
 {{
     kit::Sheet::new("add", "add a download")
         .close("cancel")

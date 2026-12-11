@@ -1,5 +1,5 @@
 //! The document every answer to a page load is drawn in: the kit's head, the
-//! live stream's element, the page's own region, the footer, and the page's
+//! live stream's element, the page's own region, and the page's
 //! one question sheet and flash.
 
 use askama::Template;
@@ -16,13 +16,6 @@ pub(super) struct Layout {
 }
 
 impl Layout {
-    /// The build serving this page: `Cargo.toml`'s version is what a release
-    /// is here, so it is the same string the image tag and the GitHub release
-    /// carry, neither of which is visible from a phone.
-    fn version(&self) -> &'static str {
-        env!("CARGO_PKG_VERSION")
-    }
-
     fn asset(&self, path: &str) -> String {
         super::assets::url(path)
     }

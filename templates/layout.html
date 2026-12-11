@@ -21,12 +21,6 @@
     {#- Owns the history: Back and Forward load the entry in place, with the address following `$url`. #}
     {{ kit::Navigation::new() }}
     {{ main }}
-    {#- Below the list, where a version is looked for. #}
-    {% filter kit::wrap(kit::Footer::new()) %}
-    {{
-        kit::Release::new("mariastew", self.version(), "https://github.com/radiosilence/mariastew")
-    }}
-    {% endfilter %}
     {{ kit::Confirm::new("keep it") }}
     {#- Datastar drops an error answer's body, so the region says a failure itself; a 401 is a session that ended. #}
     {{
