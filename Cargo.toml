@@ -29,6 +29,3 @@ mimalloc = "0.1.52"
 [dev-dependencies]
 # `oneshot`, to drive the router in a test without binding a port.
 tower = { version = "0.5", features = ["util"] }
-
-[patch.crates-io]
-koan-kit-web = { git = "https://github.com/radiosilence/koan", branch = "version-in-header" }
