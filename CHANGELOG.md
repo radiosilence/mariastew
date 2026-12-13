@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.10
+
+### Internal
+
+- Use card component from kit
+
 ## 0.10.9
 
 ### Changed
