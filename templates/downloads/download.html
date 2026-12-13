@@ -1,19 +1,17 @@
-{#- One download. Collapsed, it answers "how is it going": name, state, the transfer (bar, bytes, and the rate and time
-    left while anything moves), and the destination. Open, it answers "what is aria2 doing". It keeps its `open` across a morph, so an open panel
-    goes on updating in place. #}
-{% filter kit::wrap(kit::Disclosure::new("").id(self.id()).class("border-b border-rule")) %}
-<summary class="flex min-h-14 items-center gap-3 py-3">
-  <div class="min-w-0 flex-1">
-    <div class="flex items-baseline justify-between gap-2">
-      <span class="truncate text-control text-strong">{{ name }}</span>
-      {{ self.status() }}
-    </div>
-    {{ self.transfer() }}
-    <p class="mt-1.5 mb-0 min-w-0 break-words text-fine text-muted">{{ kit::icon::FOLDER.svg(12) }} {{ dir }}</p>
-  </div>
-</summary>
-<div class="flex flex-col gap-3 pb-4">
+{#- One download. In the open, it answers "how is it going": name, state, destination, and the transfer (bar, bytes,
+    and the rate and time left while anything moves). Its disclosures answer "what is aria2 doing", and each keeps its
+    `open` across a morph, so an open one goes on updating in place. #}
+{%
+    filter kit::wrap(
+        kit::Card::new(self.name.as_str()).id(self.id()).status(self.status()).tone(*self.tone),
+    )
+%}
+<p class="about">{{ kit::icon::FOLDER.svg(12) }} {{ dir }}</p>
+{{ self.transfer() }}
+<div class="mt-3 flex flex-col gap-1">
+  {% filter kit::wrap(kit::Disclosure::new("details").id(self.details_id()).class("text-fine")) %}
   {{ self.readings() }}
+  {% endfilter %}
   {%- if !files.is_empty() %}
   {% filter kit::wrap(kit::Disclosure::new("").id(self.files_id())) %}
   <summary class="text-fine">files <span class="text-muted">— keeping {{ selected_count }} of {{ file_count }}{% if let Some(skipped) = skipped %}, {{ skipped }}{% endif %}</span></summary>
@@ -53,6 +51,7 @@
   </ol>
   {% endfilter %}
   {%- endif %}
+</div>
   {%- if error.is_some() || error_code.is_some() %}
   {% filter kit::wrap(kit::Notice::bad("").icon(kit::icon::ERROR).class("text-fine break-words")) %}
   {%- if let Some(e) = error %}<p class="my-0">{{ e }}</p>{% endif %}
@@ -64,7 +63,7 @@
   {#- "clear" on a finished row takes it off the list and keeps the files; on an unfinished row the same slot deletes
       what it wrote, so it says both halves and asks first. One busy group per download, so pressing one disables the
       other and the status turns while either runs. #}
-  <div class="actions">
+  <div class="actions mt-3">
     {%- if clearing %}
     {{ kit::Button::bordered("clearing").busy(true).class("flex-1") }}
     {%- else %}
@@ -106,5 +105,4 @@
     {%- endif %}
     {%- endif %}
   </div>
-</div>
 {% endfilter %}

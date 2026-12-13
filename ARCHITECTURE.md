@@ -177,7 +177,7 @@ where the server sends a region again, declared once in its template:
 | Where | Ids |
 |---|---|
 | Layout | `main` |
-| Downloads | `downloads`, each download's `dl-<gid>`, and its `files-<gid>` and `log-<gid>`, whose ids are what make the kit's `Disclosure` keep a panel open across a morph |
+| Downloads | `downloads`, each download's `dl-<gid>`, and its `details-<gid>`, `files-<gid>` and `log-<gid>`, whose ids are what make the kit's `Disclosure` keep a panel open across a morph |
 | The add sheet | `magnets`, `add-error`, `destination` |
 
 Two more ids are named by something outside them rather than patched: the

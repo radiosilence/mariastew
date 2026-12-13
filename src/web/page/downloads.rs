@@ -1,5 +1,5 @@
 //! The downloads page: the header's add button and its sheet ([`add`], with
-//! the [`destination`] picker), and the list, one disclosure per download, kept
+//! the [`destination`] picker), and the list, one panel per download, kept
 //! live by the page's stream (`stream::downloads`).
 //!
 //! aria2's shapes do not reach a template. Everything a download shows is
@@ -128,8 +128,8 @@ pub(in crate::web) fn drawn(state: &AppState, downloads: &[aria2::Download]) -> 
 /// the largest thing on the page, sent again whenever its download changes.
 const MAX_FILES_SHOWN: usize = 24;
 
-/// One download: `#dl-<gid>`, a disclosure whose summary says how it is going
-/// and whose body says what aria2 is doing.
+/// One download: `#dl-<gid>`, a panel that says how it is going, with
+/// disclosures that say what aria2 is doing.
 #[derive(Template)]
 #[template(path = "downloads/download.html")]
 pub(in crate::web) struct Download {
@@ -313,9 +313,14 @@ impl Download {
         }
     }
 
-    /// The disclosure's id, the region a stream sends again.
+    /// The panel's id, the region a stream sends again.
     fn id(&self) -> String {
         format!("dl-{}", self.gid)
+    }
+
+    /// The readings' id, which keeps them open across a morph.
+    fn details_id(&self) -> String {
+        format!("details-{}", self.gid)
     }
 
     /// The files panel's id, which keeps it open across a morph.
@@ -505,11 +510,9 @@ mod tests {
         }
     }
 
-    /// The collapsed half of a row.
-    fn summary(html: &str) -> &str {
-        let start = html.find("<summary").expect("a row has a summary");
-        let end = html.find("</summary>").expect("a row has a summary");
-        &html[start..end]
+    /// What a row shows without opening anything: all before its first disclosure.
+    fn in_the_open(html: &str) -> &str {
+        &html[..html.find("<details").expect("a row has its details")]
     }
 
     /// A stream compares a row by its fingerprint, so a download drawn twice
@@ -540,18 +543,18 @@ mod tests {
     }
 
     /// The two numbers that answer "will this be done tonight" sit in the
-    /// collapsed row, as a transfer the page moves between readings.
+    /// open, as a transfer the page moves between readings.
     #[test]
-    fn the_collapsed_row_shows_the_rate_and_the_time_left() {
+    fn a_row_shows_the_rate_and_the_time_left() {
         let html = draw(&moving());
-        let summary = summary(&html);
-        assert!(summary.contains("data-kit-transfer"), "{summary}");
+        let open = in_the_open(&html);
+        assert!(open.contains("data-kit-transfer"), "{open}");
         assert!(
-            summary.contains("512.0 MB") && summary.contains("of 1.0 GB"),
-            "{summary}"
+            open.contains("512.0 MB") && open.contains("of 1.0 GB"),
+            "{open}"
         );
-        assert!(summary.contains("1.0 MB/s"), "no rate: {summary}");
-        assert!(summary.contains("8m 32s left"), "no time left: {summary}");
+        assert!(open.contains("1.0 MB/s"), "no rate: {open}");
+        assert!(open.contains("8m 32s left"), "no time left: {open}");
     }
 
     /// Nothing is moving, so there is no rate to show and nothing to divide
@@ -562,7 +565,7 @@ mod tests {
         assert_eq!(row.rate, 0, "an idle row would move");
         let html = row.draw().as_str().to_string();
         assert!(
-            !summary(&html).contains("B/s"),
+            !in_the_open(&html).contains("B/s"),
             "an idle row still shows a rate: {html}"
         );
         assert!(html.contains("—"), "the readings lost their dash: {html}");
@@ -606,9 +609,9 @@ mod tests {
         let row = Download::new(&d, Vec::new(), false, Duration::from_millis(100));
         assert_eq!((row.total, row.rate), (0, 12_288));
         let html = row.draw().as_str().to_string();
-        assert!(summary(&html).contains("12.0 KB/s"), "{html}");
+        assert!(in_the_open(&html).contains("12.0 KB/s"), "{html}");
         assert!(
-            !summary(&html).contains("33.2 KB"),
+            !in_the_open(&html).contains("33.2 KB"),
             "bytes drawn as progress: {html}"
         );
     }
@@ -619,11 +622,11 @@ mod tests {
             dir: "/mnt/kontent/tv/Show/S01".to_string(),
             ..moving()
         });
-        assert!(summary(&html).contains("/mnt/kontent/tv/Show/S01"));
+        assert!(in_the_open(&html).contains("/mnt/kontent/tv/Show/S01"));
     }
 
     #[test]
-    fn the_expanded_row_carries_the_readings_a_percentage_cannot() {
+    fn the_details_carry_the_readings_a_percentage_cannot() {
         let html = draw(&aria2::Download {
             upload_length: 268_435_456,
             piece_length: 4_194_304,
