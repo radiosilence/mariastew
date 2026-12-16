@@ -147,17 +147,12 @@ jobs:
             # classes too) or lint covers.
             touches '^styles/|^templates/|^src/|^assets/|^scripts/.*\.ts$|^deploy/pulumi/src/|^package\.json$|^aube-lock\.yaml$|^Cargo\.lock$|^mise-tasks/|^mise\.toml$'"$github" || web=false
             touches '^deploy/pulumi/'"$github" || package=false
-            # The static binaries and the image that copies them in. `check`
-            # already checks the code, so a pull request builds these only
-            # when the recipe or the lockfile changed, since the musl build
-            # compiles C dependencies (aws-lc-sys) that the glibc test build
-            # does not; main whenever the binary changed, since CD ships it.
-            if [ "$EVENT" = "pull_request" ]; then
-              touches '^Dockerfile$|^Cargo\.lock$'"$github" || docker=false
-            else
-              touches '^src/|^templates/|^assets/|^Cargo\.(toml|lock)$|^Dockerfile$'"$github" || docker=false
-            fi
+            # The static binaries and the image that copies them in: whenever
+            # the binary changed, since CD ships it.
+            touches '^src/|^templates/|^assets/|^Cargo\.(toml|lock)$|^Dockerfile$'"$github" || docker=false
           fi
+          # A pull request builds nothing, a release's included: main does.
+          [ "$EVENT" != pull_request ] || docker=false
           {
             echo "rust=$rust"
             echo "web=$web"
@@ -392,11 +387,10 @@ jobs:
           # not this artifact.
           retention-days: 7
 
-  # The binaries above on alpine, for both architectures, in one build. A pull
-  # request builds it to prove it builds. Main pushes it under the commit, in
-  # parallel with the checks: nothing deploys a commit tag, and CD moves
-  # `main`, and a release's version tags and `latest`, onto it only once
-  # `Checks` has passed.
+  # The binaries above on alpine, for both architectures, in one build. Main
+  # pushes it under the commit, in parallel with the checks: nothing deploys a
+  # commit tag, and CD moves `main`, and a release's version tags and
+  # `latest`, onto it only once `Checks` has passed.
   container:
     name: Container image
     runs-on: ubuntu-latest
