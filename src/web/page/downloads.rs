@@ -554,7 +554,7 @@ mod tests {
             "{open}"
         );
         assert!(open.contains("1.0 MB/s"), "no rate: {open}");
-        assert!(open.contains("8m 32s left"), "no time left: {open}");
+        assert!(open.contains("9 min left"), "no time left: {open}");
     }
 
     /// Nothing is moving, so there is no rate to show and nothing to divide

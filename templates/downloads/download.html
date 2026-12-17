@@ -15,19 +15,16 @@
   {%- if !files.is_empty() %}
   {% filter kit::wrap(kit::Disclosure::new("").id(self.files_id())) %}
   <summary class="text-fine">files <span class="text-muted">— keeping {{ selected_count }} of {{ file_count }}{% if let Some(skipped) = skipped %}, {{ skipped }}{% endif %}</span></summary>
-  <ul class="flex flex-col gap-2 text-fine">
+  {#- A file's name is the label and is the long half of its row, so the columns are the other way about from the kit's. #}
+  {% filter kit::wrap(kit::Pairs::new().dense().class("grid-cols-[minmax(0,1fr)_max-content]")) %}
     {%- for file in files %}
-    <li{% if !file.selected %} class="opacity-40"{% endif %}>
-      <div class="flex items-baseline justify-between gap-2">
-        <span class="break-words">{{ file.name }}</span>
-        <span class="shrink-0 text-muted">{% if file.selected %}{{ file.size }}{% else %}skipped{% endif %}</span>
-      </div>
-      {%- if let Some(percent) = file.percent %}
-      {{ self.file_meter(percent) }}
-      {%- endif %}
-    </li>
+    <dt class="wrap-anywhere{% if file.selected %} text-ink{% endif %}">{{ file.name }}</dt>
+    <dd class="text-right text-muted">{% if file.selected %}{{ file.size }}{% else %}skipped{% endif %}</dd>
+    {%- if let Some(percent) = file.percent %}
+    <dd class="col-span-2">{{ self.file_meter(percent) }}</dd>
+    {%- endif %}
     {%- endfor %}
-  </ul>
+  {% endfilter %}
   {%- if file_count > files.len() %}
   <p class="my-0 text-fine text-muted">…and {{ file_count - files.len() }} more</p>
   {%- endif %}
