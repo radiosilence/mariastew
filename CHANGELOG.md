@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.11
+
+### Changed
+
+- **The look of koan-kit-web 0.22.0.** Fields have a ground in place of an outline, the top bar blurs what scrolls beneath it, and a transfer says its time left roughly, as `12 min`. A download's files are the kit's labelled pairs, where a skipped file's name is muted rather than faded, so it stays legible.
+- **Icons answer a press.** A control's icon moves as its verb means once it is let go, and stands still with reduced motion. A sheet's and a question's buttons are now in its head, in reach above long content (koan-kit-web 0.24).
+
+### Internal
+
+- **Pull requests run the checks and build nothing.** The release binaries and the container image are built on `main` alone, where they were already built again after every merge, so a pull request no longer holds the arm64 runners.
+
 ## 0.10.10
 
 ### Internal
