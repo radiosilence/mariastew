@@ -914,9 +914,9 @@ dependencies = [
 
 [[package]]
 name = "koan-kit-web"
-version = "0.22.0"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "49d99fbc82812aa4534fab86edd82d8bcd5e49a3e788189e4c09fb31adfbb3b8"
+checksum = "391b20b80951aa157b20a17143f34a9f8c6b03473d6ba88dfe617e08241b1c21"
 dependencies = [
  "askama",
  "askama_datastar",
