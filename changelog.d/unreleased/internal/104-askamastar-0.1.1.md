@@ -1,0 +1,1 @@
+- **askamastar comes from crates.io.** 0.1.1 has fixes made since the commit it was pinned to, such as reading only pages of the site in place.
