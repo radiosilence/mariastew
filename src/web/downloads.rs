@@ -776,7 +776,7 @@ mod tests {
         let empty = DownloadsView::of(&state, Some(&[])).draw();
         assert!(empty.as_str().contains("nothing downloading"), "{empty:?}");
         let down = DownloadsView::of(&state, None).draw();
-        assert!(down.as_str().contains("unreachable"), "{down:?}");
+        assert!(down.as_str().contains("service is unreachable"), "{down:?}");
         assert!(!down.as_str().contains("nothing downloading"));
     }
 
@@ -846,7 +846,7 @@ mod tests {
         state.poll.publish(crate::poll::Snapshot::new(None));
         let (_, mut stream) = page_stream(&state).await;
         let sent = said(&mut stream).await.unwrap();
-        assert!(sent.contains("unreachable"), "{sent}");
+        assert!(sent.contains("service is unreachable"), "{sent}");
     }
 
     #[tokio::test]
@@ -858,7 +858,7 @@ mod tests {
         let (_, mut stream) = page_stream(&state).await;
         let sent = said(&mut stream).await.unwrap();
         assert!(sent.contains("dl-abc"), "{sent}");
-        assert!(!sent.contains("unreachable"), "{sent}");
+        assert!(!sent.contains("service is unreachable"), "{sent}");
     }
 
     /// Graceful shutdown waits for every response to finish, and a stream
