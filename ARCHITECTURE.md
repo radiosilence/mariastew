@@ -45,113 +45,96 @@ None of these import anything from `web`.
 Server-rendered HTML, patched over server-sent events by
 [Datastar](https://data-star.dev). Markup comes from askama templates and the
 components of [koan-kit-web](https://github.com/radiosilence/koan/tree/main/koan-kit-web);
-the glue between them is [askama_datastar](https://github.com/radiosilence/askama-datastar).
+routes, pages and their live updates are [askamastar](https://github.com/radiosilence/askamastar)'s,
+over the glue in [askama_datastar](https://github.com/radiosilence/askama-datastar).
 
 ```
 src/web.rs                                 the route table, Draw, and answer helpers
 src/web/assets.rs                          the embedded files and their fingerprinted URLs
-src/web/layout.rs                          the document every page is drawn in
-src/web/page.rs                            serve: a page whole or in place
-src/web/page/downloads.rs                  the Downloads page: the list, a download, its actions
-src/web/page/downloads/add.rs              the add sheet and POST /add
-src/web/page/downloads/destination.rs      the destination picker, GET /browse and POST /mkdir
-src/web/stream.rs                          serve: a stream paced, bounded and signed in
-src/web/stream/downloads.rs                what the Downloads page's stream sends
+src/web/layout.rs                          what the shared document needs of a view
+src/web/downloads.rs                       the Downloads page: the list, a download, its actions
+src/web/downloads/add.rs                   the add sheet and POST /add
+src/web/downloads/destination.rs           the destination picker, GET /browse and POST /mkdir
 src/web/escaping.rs                        the escaping guard (tests)
-templates/layout.html and layout/          the document and its main region
-templates/downloads/page.html              the page's body
-templates/downloads/<region>.html          the regions it sends again
+templates/layout.html                      the document
+templates/downloads/page.html              the page, which extends it
+templates/downloads/<region>.html          the parts of it with a view of their own
 templates/notify/                          Telegram messages, outside the web UI
 ```
 
-The page, its stream and its templates carry the name the UI shows:
-Downloads is `page/downloads.rs`, `stream/downloads.rs` and
-`templates/downloads/`. The add sheet and the destination picker are parts of
-that page, so they are its submodules (`page/downloads/add.rs`) with templates
-beside its own (`templates/downloads/add.html`). With one page and one stream
-there is no `Page` or `Live` trait as séanced has; a second page would bring
-them.
+The page and its templates carry the name the UI shows: Downloads is
+`downloads.rs` and `templates/downloads/`. The add sheet and the destination
+picker are parts of that page, so they are its submodules
+(`downloads/add.rs`) with templates beside its own
+(`templates/downloads/add.html`).
 
 ### The route table
 
-`web::router` declares every route in one place, in three groups:
+`web::router` names every route in one place. A route is a struct under
+`#[get("…")]` or `#[post("…")]` beside its handler, holding the path and what
+the request says, and templates write addresses from it
+(`Pause::at(self.gid.as_str())`), so a link or a button cannot name a route
+that does not exist.
 
-- **Pages**: `GET /` to `page::serve`.
-- **Streams**: `GET /stream/downloads` to `stream::serve`.
-- **Actions**: everything the page posts to or reads in place, each a handler
-  in its part's module: `/add`, `/browse`, `/mkdir`, and
-  `/downloads/{gid}/pause|resume|remove`.
+- **The page**: `Downloads`, `GET /`, which is also where its live updates
+  come from.
+- **Actions**: everything the page posts to or reads in place: `/add`,
+  `/browse`, `/mkdir`, and `/downloads/{gid}/pause|resume|remove`.
 
-All of it sits behind `require_datastar_on_post` (a POST Datastar did not
-send is refused, which stops cross-site forgery) and the session layer.
-Sign-in, `/healthz` and the assets are outside both.
+All of it sits behind the session layer, and askamastar refuses a POST that
+another site's page sent. Sign-in, `/healthz` and the assets are outside the
+session layer.
 
 ### The page
 
-`page::serve` draws the page two ways. A browser asking for the address gets
-the document around the body. The page itself asking in place, as the kit's
-`Navigation` does on Back and Forward, gets the body morphed into `main` and
-the address as `$url` (`askama_datastar::address`); `Navigation`, placed once
-in the document, owns the history and keeps the address bar on `$url`.
+`Downloads` says how it is loaded (`Page::load`) and when to look again
+(`Page::changes`), and askamastar does the rest: it draws the page whole for a
+browser, and for an open one draws it again at each change and sends the
+elements with an `id` that differ. There is one way to draw the list, and
+nothing is kept in signals.
 
-The page starts with the signals every page declares: `url`, which the
-stream's `reopen_on` names, and `seen`, what its stream carries on from.
+`changes` yields at each of the poller's snapshots, and holds the
+`poll::Viewer` that keeps the poller at the page's rate. The page starts no
+work and asks aria2 nothing while one is open: `load` draws the poller's last
+snapshot, and asks aria2 itself only when that is over a second old, as it is
+for the first page after a quiet spell. `load` also rechecks the session, so a
+sign-out elsewhere ends the updates and sends the page to sign-in.
 
-### The stream
-
-The page opens `/stream/downloads` through `askama_datastar::reopen_on`, which
-opens it again when it ends or goes quiet, and afresh when `$url` changes, so
-a stream never follows navigation. **Every signal `reopen_on` names is
-declared on every page**: an undeclared one stops the stream reopening, with
-no console message.
-
-The stream starts no work. It reads the poller's snapshots, and holding a
-`poll::Viewer` is what keeps the poller at the page's rate. Snapshots are
-paced by `askama_datastar::paced`, at most four redraws a second, and the
-stream ends after five minutes for the page to open another. It rechecks its
-session every second, so a sign-out elsewhere ends it.
-
-A stream draws only what changed after the page did. The page's body records
-each row it drew and a fingerprint of its markup in `seen`; the stream's first
-pass sends only rows whose fingerprint moved. Every pass that sends a region
-sets `seen` in the same answer, so the page's `seen` always matches what it
-shows however the stream ends (Datastar drops a stream when the page is hidden
-or the network fails), and the next carries on from there. A row is compared
-against what went down this connection, not against the previous snapshot, so
-a row that changed in a pass a slow client skipped still arrives. The list is
-sent whole only when a download arrives, leaves or moves, since a morph by id
-can neither add an element nor remove one. The kit names each control's busy
-signal by what the control is, so a row drawn twice from one state is the same
-markup and its fingerprint holds; a row redrawn while its own request runs
+The page must be the same markup when drawn twice from one state, or every
+snapshot would send it. The kit names each control's busy signal by what the
+control is, so a row holds still; a row redrawn while its own request runs
 keeps its spinner turning.
+
+What only the browser knows sits in one element under `askamastar::keep`,
+which a redraw leaves alone: the add sheet with what was read into it, the
+question being asked, and the flash. The server's clock is an attribute of the
+same element, since it differs at every drawing.
 
 ### Actions
 
 An action changes something and answers with as little as it can:
 
-- **Pause, resume, clear**: the stream draws the change, so the answer is
+- **Pause, resume, clear**: the page's updates show the change, so the answer is
   empty, or a flash when aria2 refused. An answer that is an error status, whose
   body Datastar drops, is said by the flash region itself
   (`kit::Flash::region().failed`), and a 401 sends the page to sign-in. Clear waits for aria2 to let go
   (`library::remove`), so the button's own wait is the wait, and closes the
   page's question with `kit::Confirm::close` when cancelling an unfinished
   download asked one.
-- **Add**: the sheet is a `kit::Sheet::loads("/add")`, which reads its body
+- **Add**: the sheet is a `kit::Sheet::loads`, which reads its body
   afresh each time it opens, so an abandoned attempt leaves nothing behind. A
   batch that went in whole answers `kit::Sheet::dismiss`, which closes it; the
-  stream draws the new rows behind it. A refusal answers with the regions it
+  new rows appear behind it. A refusal answers with the regions it
   changed: `#add-error` saying why, and `#magnets` holding only the magnets
   that did not go in.
-- **Browse, make a folder**: nothing streams the picker, so each answers with
+- **Browse, make a folder**: the picker is in the kept sheet, so each answers with
   `#destination` as it now stands, or `#add-error` on a refusal. A flash would
   sit under the open sheet.
 
-Form bodies whose fields repeat (the magnet rows) are read with
-`axum_extra`'s `Form`. A button's download is named in its URL's path.
-
 ### Templates and markup
 
-Every view is a struct deriving `Template` with a file under `templates/`;
+Every view is a struct with a file under `templates/`, the page's under
+`#[askamastar::view]` and the rest deriving `Template`;
 there are no inline template sources. A view embeds another as
 `askama_datastar::Html` (rendered with `Draw::draw`), which askama writes as
 markup, and escapes every other value. Nothing builds markup with `format!`,
@@ -164,19 +147,18 @@ button's URL is the kit's `data-url`. The app writes no expressions of its own:
 the magnet rows are the kit's `RepeatField`, a log line's time is its `Time`,
 and every sheet keeps above an on-screen keyboard by itself. There is no
 browser script beyond Datastar.
-Signals are named by the program, never built from data. Datastar sends every
-signal except those whose names start with `_`, so a signal the server reads
-(`url`, `seen`) has no underscore, and one only the page reads (the kit's
-busy signals) has one.
+Signals are named by the program, never built from data. The app declares
+none: the kit's start with `_`, which Datastar does not send.
 
 ### Patch targets
 
-Datastar morphs a region by the id of its top-level element, so ids exist only
-where the server sends a region again, declared once in its template:
+A part of the page is sent alone by its id, so ids are where the page changes,
+declared once in the template. One that repeats, or differs between two
+drawings of the same thing, has what is around it sent instead:
 
 | Where | Ids |
 |---|---|
-| Layout | `main` |
+| Layout | `main`, and `kept`, which a redraw leaves alone |
 | Downloads | `downloads`, each download's `dl-<gid>`, and its `details-<gid>`, `files-<gid>` and `log-<gid>`, whose ids are what make the kit's `Disclosure` keep a panel open across a morph |
 | The add sheet | `magnets`, `add-error`, `destination` |
 
@@ -206,7 +188,7 @@ radiosilence/koan#2365.
 a person, a torrent or aria2 controls with markup-shaped text (a torrent's
 name and file paths, aria2's error message, the activity log, a root's name, a
 folder on disk and one a person makes), and requests the page whole and in
-place, the stream, the sheet and the picker, and posts the add and make-folder
+place, its live updates, the sheet and the picker, and posts the add and make-folder
 forms. `askama_datastar::escaping::Guard`, told the hostile text, the templates
 directory and the element names the kit writes, finds markup of the templates'
 own escaped (a fragment spliced in as text), the text escaped twice, or the

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use askama_datastar::escaping::{Guard, escaped, get};
+use askama_datastar::escaping::{Guard, escaped, get, send};
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{StatusCode, header};
@@ -181,8 +181,6 @@ async fn markup_from_people_torrents_and_aria2_is_escaped_once_everywhere() {
             "dl", "dt", "dd", "header", "footer", "section", "h2", "strong",
         ]);
     let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
-    let signals = serde_json::json!({ "url": "/" }).to_string();
-    let stream = format!("/stream/downloads?datastar={}", enc(&signals));
     let folder = format!("/browse?path={}", enc(&dir));
 
     let mut found = Vec::new();
@@ -199,7 +197,13 @@ async fn markup_from_people_torrents_and_aria2_is_escaped_once_everywhere() {
         let (status, text) = get(&router, "/", in_place, Duration::from_secs(5)).await;
         check(&format!("/ (in place: {in_place})"), status, &text, true);
     }
-    let (status, text) = get(&router, &stream, true, Duration::from_secs(2)).await;
+    // From no version at all, so it starts with the page.
+    let stream = axum::http::Request::get("/")
+        .header("datastar-request", "true")
+        .header("last-event-id", "")
+        .body(Body::empty())
+        .unwrap();
+    let (status, text) = send(&router, stream, Duration::from_secs(2)).await;
     check("the stream", status, &text, true);
     for (url, shows) in [("/add", true), (&folder[..], true), ("/browse", true)] {
         let (status, text) = get(&router, url, true, Duration::from_secs(5)).await;

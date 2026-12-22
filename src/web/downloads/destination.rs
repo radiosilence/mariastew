@@ -11,9 +11,9 @@
 use std::time::Duration;
 
 use askama::Template;
-use axum::extract::{Query, State};
+use askamastar::{get, post};
+use axum::extract::State;
 use axum::response::Response;
-use axum_extra::extract::Form;
 use koan_kit_web as kit;
 
 use super::add;
@@ -110,28 +110,19 @@ impl Destination {
             folders,
         })
     }
-
-    /// The address that shows the folder at `path`.
-    fn browse(&self, path: &str) -> String {
-        let query: String = url::form_urlencoded::Serializer::new(String::new())
-            .append_pair("path", path)
-            .finish();
-        format!("/browse?{query}")
-    }
 }
 
-#[derive(serde::Deserialize)]
-pub(in crate::web) struct BrowseQuery {
-    #[serde(default)]
+#[get("/browse")]
+pub(in crate::web) struct Browse {
     path: String,
 }
 
 /// The picker at the folder `path` names, or at the roots for none.
 pub(in crate::web) async fn browse(
     State(state): State<AppState>,
-    Query(q): Query<BrowseQuery>,
+    Browse { path }: Browse,
 ) -> Response {
-    shown(&state, &q.path).await
+    shown(&state, &path).await
 }
 
 async fn shown(state: &AppState, path: &str) -> Response {
@@ -146,15 +137,18 @@ async fn shown(state: &AppState, path: &str) -> Response {
             picker.draw().patch().into(),
             askama_datastar::clear("#add-error").into(),
         ]),
-        Err(message) => crate::web::one(&add::Error::of(message).draw()),
+        Err(message) => refused(message),
     }
 }
 
-#[derive(serde::Deserialize)]
-pub(in crate::web) struct MkdirForm {
-    #[serde(default)]
+/// Why not, in the sheet.
+fn refused(message: &str) -> Response {
+    askama_datastar::events([add::Error::of(message).draw().patch().into()])
+}
+
+#[post("/mkdir")]
+pub(in crate::web) struct Mkdir {
     parent: String,
-    #[serde(default)]
     name: String,
 }
 
@@ -169,19 +163,15 @@ fn is_valid_dir_name(name: &str) -> bool {
 
 /// Makes the folder `name` under `parent` and answers with the picker inside
 /// it.
-pub(in crate::web) async fn mkdir(
-    State(state): State<AppState>,
-    Form(form): Form<MkdirForm>,
-) -> Response {
-    let refuse = |message: &str| crate::web::one(&add::Error::of(message).draw());
+pub(in crate::web) async fn mkdir(State(state): State<AppState>, form: Mkdir) -> Response {
     let name = form.name.trim();
     if !is_valid_dir_name(name) {
-        return refuse("A folder name cannot be empty, `.`, `..` or hold a `/`.");
+        return refused("A folder name cannot be empty, `.`, `..` or hold a `/`.");
     }
     // The parent has to exist for the join to mean anything, and a symlinked
     // parent is caught here rather than trusted because its name looked right.
     let Some(parent) = state.config.resolve_existing(&form.parent).await else {
-        return refuse("Choose a folder inside the library first.");
+        return refused("Choose a folder inside the library first.");
     };
     let target = parent.join(name);
     let target_str = target.to_string_lossy().into_owned();
@@ -190,18 +180,18 @@ pub(in crate::web) async fn mkdir(
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
             tracing::warn!(path = %target_str, error = %e, "mkdir failed");
-            return refuse("That folder could not be made.");
+            return refused("That folder could not be made.");
         }
         Err(_) => {
             tracing::warn!(path = %target_str, "mkdir timed out");
-            return refuse("The library did not answer in time.");
+            return refused("The library did not answer in time.");
         }
     }
     // `target` exists now, so it can be canonicalised, which catches a name
     // that was an existing symlink `create_dir_all` walked straight through.
     if state.config.resolve_existing(&target_str).await.is_none() {
         tracing::warn!(path = %target_str, "mkdir target escaped its root");
-        return refuse("That folder is not inside the library.");
+        return refused("That folder is not inside the library.");
     }
     shown(&state, &target_str).await
 }

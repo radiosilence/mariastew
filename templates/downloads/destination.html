@@ -8,7 +8,7 @@
       {{
           kit::Button::quiet("all destinations")
               .icon_only(kit::icon::LIBRARY)
-              .get("/browse")
+              .get(Browse::at().to_string())
               .busy_key("destination")
       }}
     {%- endif %}
@@ -16,7 +16,7 @@
       {{
           kit::Button::quiet("up")
               .icon(kit::icon::ARROW_UP)
-              .get(self.browse(p))
+              .get(Browse::at().path(p).to_string())
               .busy_key("destination")
       }}
     {%- endif %}
@@ -39,7 +39,7 @@
     <li>{{
         kit::Button::quiet(folder.name)
             .icon(kit::icon::FOLDER)
-            .get(self.browse(folder.path))
+            .get(Browse::at().path(folder.path.as_str()).to_string())
             .busy_key("destination")
             .class("w-full justify-start text-left break-words")
     }}</li>
@@ -62,7 +62,7 @@
     {{
         kit::Button::bordered("create folder")
             .icon_only(kit::icon::PLUS)
-            .post("/mkdir")
+            .post(Mkdir::at().to_string())
             .sends("mkdir-form")
             .busy_key("destination")
     }}

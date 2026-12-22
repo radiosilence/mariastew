@@ -1,0 +1,1 @@
+- **The page is served by askamastar.** An open page is still sent only what changed, now without a stream, fingerprints and signals of its own. Addresses are typed, so a button cannot name a route that does not exist. A sheet left open keeps what was typed in it when the page reconnects.

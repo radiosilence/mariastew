@@ -73,7 +73,7 @@ dependencies = [
  "futures-util",
  "pin-project-lite",
  "serde",
- "serde_html_form 0.4.2",
+ "serde_html_form",
  "serde_json",
  "sha2",
  "tokio",
@@ -122,6 +122,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "askamastar"
+version = "0.1.0"
+source = "git+https://github.com/radiosilence/askamastar?rev=7bf85184719f2cff326aa52fe83db65640172c1e#7bf85184719f2cff326aa52fe83db65640172c1e"
+dependencies = [
+ "askama",
+ "askama_datastar",
+ "askamastar-macros",
+ "axum",
+ "foldhash",
+ "form_urlencoded",
+ "futures-util",
+ "memchr",
+ "percent-encoding",
+ "serde",
+ "serde_html_form",
+ "tokio",
+]
+
+[[package]]
+name = "askamastar-macros"
+version = "0.1.0"
+source = "git+https://github.com/radiosilence/askamastar?rev=7bf85184719f2cff326aa52fe83db65640172c1e#7bf85184719f2cff326aa52fe83db65640172c1e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "async-compression"
 version = "0.4.54"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -131,28 +160,6 @@ dependencies = [
  "compression-core",
  "pin-project-lite",
  "tokio",
-]
-
-[[package]]
-name = "async-stream"
-version = "0.3.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b5a71a6f37880a80d1d7f19efd781e4b5de42c88f0722cc13bcb6cc2cfe8476"
-dependencies = [
- "async-stream-impl",
- "futures-core",
- "pin-project-lite",
-]
-
-[[package]]
-name = "async-stream-impl"
-version = "0.3.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7c24de15d275a1ecfd47a380fb4d5ec9bfe0933f309ed5e705b775596a3574d"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]
@@ -230,31 +237,6 @@ dependencies = [
  "mime",
  "pin-project-lite",
  "sync_wrapper",
- "tower-layer",
- "tower-service",
- "tracing",
-]
-
-[[package]]
-name = "axum-extra"
-version = "0.12.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "be44683b41ccb9ab2d23a5230015c9c3c55be97a25e4428366de8873103f7970"
-dependencies = [
- "axum",
- "axum-core",
- "bytes",
- "form_urlencoded",
- "futures-core",
- "futures-util",
- "http",
- "http-body",
- "http-body-util",
- "mime",
- "pin-project-lite",
- "serde_core",
- "serde_html_form 0.2.8",
- "serde_path_to_error",
  "tower-layer",
  "tower-service",
  "tracing",
@@ -507,6 +489,12 @@ dependencies = [
  "miniz_oxide",
  "zlib-rs",
 ]
+
+[[package]]
+name = "foldhash"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "form_urlencoded"
@@ -906,9 +894,9 @@ dependencies = [
 
 [[package]]
 name = "koan-kit-web"
-version = "0.24.1"
+version = "0.24.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c00cb26296a95d0d77a8155b3898bc21b8a4080b4d0e831ed33bb83e621b908"
+checksum = "ace2498fe3eda8bed58739d8f0e8675f0cd6cb9e589c2142ae0ee803eeb2ba61"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -965,9 +953,8 @@ dependencies = [
  "anyhow",
  "askama",
  "askama_datastar",
- "async-stream",
+ "askamastar",
  "axum",
- "axum-extra",
  "base64",
  "futures-util",
  "koan-kit-web",
@@ -1442,26 +1429,15 @@ dependencies = [
 
 [[package]]
 name = "serde_html_form"
-version = "0.2.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b2f2d7ff8a2140333718bb329f5c40fc5f0865b84c426183ce14c97d2ab8154f"
-dependencies = [
- "form_urlencoded",
- "indexmap",
- "itoa",
- "ryu",
- "serde_core",
-]
-
-[[package]]
-name = "serde_html_form"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5cb47bbdfe5aaf62921705c1be39c4bde7da0ac74cb3d64f3038869c7097ae2f"
 dependencies = [
  "form_urlencoded",
  "indexmap",
+ "itoa",
  "serde_core",
+ "zmij",
 ]
 
 [[package]]

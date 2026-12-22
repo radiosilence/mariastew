@@ -1,0 +1,1 @@
+- **Buttons in a sheet are one size.** The cancel button is level with the one beside it (koan-kit-web 0.24.2).

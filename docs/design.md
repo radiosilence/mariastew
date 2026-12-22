@@ -98,8 +98,8 @@ selection and its failures went only to the pod's log. A magnet that never
 resolved left a row reading "starting" indefinitely with the explanation
 sitting in `kubectl logs`.
 
-It is live for free: the panel is part of the row markup the SSE stream
-already patches (`patch_elements`), so an open panel refreshes in place with
+It is live for free: the panel is part of the row, which an open page is
+already sent when it changes, so an open panel refreshes in place with
 no second connection per torrent and nothing to leak when it is closed.
 
 A log follows the torrent rather than the gid. A magnet resolves under one gid
@@ -461,7 +461,7 @@ aria2 has no notification for byte-level progress, so a moving bar means
 asking. Everything about how often it can be asked follows from asking exactly
 once (`src/poll.rs`): one task samples aria2 and renders what it finds, and
 every open page and the Telegram watcher read its snapshots through a
-`tokio::sync::watch`. Adding a viewer adds a hash comparison, not an RPC, so
+`tokio::sync::watch`. Adding a viewer adds a drawing of the page, not an RPC, so
 the rate is a property of the process rather than of how many phones happen to
 have the page open.
 
@@ -474,67 +474,42 @@ many downloads are in the list. aria2 serialises the file list of every
 download it knows about on every call, and that is the part no amount of
 diffing removes.
 
-What reaches a page is diffed. Every row is hashed as it is rendered, and a
-stream sends only the rows whose hash moved since the copy *it* last sent — not
-since the previous snapshot, because a client too slow to collect every tick
-skips some and a row that changed in one it missed still has to arrive
-(`web::stream::downloads`). A seeding torrent is bytes on the wire exactly once.
-The one change a row patch cannot express is a download appearing, disappearing
-or changing place, since Datastar morphs by element id; that case sends the
-whole `#downloads` list instead, which draws each row from the same
-`downloads/download.html` a row patch is.
+What reaches a page is what changed. Each open page is drawn again at a
+snapshot, at most four times a second, and compared with the drawing it was
+last sent, and only the elements with an `id` that differ go down the wire. It
+is compared with what that page was sent and not with the previous snapshot,
+because a client too slow to collect every tick skips some, and a row that
+changed in one it missed still has to arrive. A seeding torrent that shares
+nothing is bytes on the wire exactly once.
 
-A stream does not begin by sending what the page already has. The page's body
-says which rows it drew, and a fingerprint of each, in the `seen` signal; a
-stream's first pass sends only the rows that changed since. Every pass that
-sends a row or the list sets `seen` in the same answer, so it matches what the
-page shows however the stream stops: Datastar drops a stream without a word
-when the page is hidden or the network fails, and a `seen` handed over only at
-a clean end would leave the next stream trusting rows the page no longer
-has. A page
-that drew the unreachable warning has no rows to keep, so the first answer
-after it sends the list, which is what retires the warning.
+A page names the version it shows when it connects, so one that is up to date
+is sent nothing, and one that missed a change is sent the page.
 
 With nobody watching it drops to `IDLE_POLL_MS`. That
 interval is the notifier's alone — it is looking for a download that finished
 or failed, and nothing about that is in a hurry — and the first page to open
 wakes the poller immediately rather than sitting out the rest of the sleep.
 
-## How a stream comes back
+## How a page keeps up
 
-A stream can stop without anyone being told, and there are two ways. Datastar
-reads a finished 200 body as the request being over, so it neither retries nor
-keeps watching — an ordinary deploy ends every open stream that way, since the
-pod is replaced rather than drained. And a socket can stop carrying bytes with
-no error at all, which is what a suspended phone hands back; Datastar still
-believes that request is live, and has nothing to notice. Its own account of
-whether the stream is up is therefore the one thing the page must not ask.
+A page's connection can stop without anyone being told. A socket can stop
+carrying bytes with no error at all, which is what a suspended phone hands
+back, so silence has to mean something: askamastar sends a heartbeat every 15
+seconds, from the connection's own timer, so a poller wedged on an aria2 that
+stopped answering does not have every page reconnect to a server whose problem
+another connection does not solve. A page that has heard nothing for 40 seconds
+while it is shown connects again, and so does one that is shown after being
+hidden.
 
-What is left is silence, and silence had to be made to mean something first:
-the stream sends the rows whose hash moved, so a queue with nothing running is
-silent because there is nothing to say. The stream is askama_datastar's
-`stream`, which sends a `datastar-heartbeat` event after 15 seconds without a
-patch. The heartbeat runs on the connection's own timer rather than off the
-poller's ticks, so a poller wedged on an aria2 that stopped answering does not
-take every page's heartbeat down with it and reconnect all of them, to a server
-whose problem another connection does not solve.
+The server ends each connection after a minute and the page opens the next. A
+socket that died without either end noticing would otherwise hold its viewer,
+and with it the poller's busy rate, for as long as TCP takes to give up. The
+bars keep moving meanwhile, from the rate they were last told.
 
-The page watches the quiet with askama_datastar's `reopen`, written onto an
-element of its own in `layout.html` (`reopen_on`, which also opens it afresh
-when the address changes). Every five seconds while the page is shown
-it opens the stream again if the stream ended or has said nothing for 40
-seconds, two heartbeats' worth, and it reopens one that ended while the page
-was hidden as soon as the page is shown. A stream refused with 401, a session
-the deploy ended, is not asked again until the page is next shown: no reconnect
-gets past that, and asking forever would be a request every five seconds for
-as long as the tab is open.
-
-The server ends each stream after five minutes (`PACE` in
-`src/web/stream.rs`, through askama_datastar's `paced`), and the page opens the
-next. A socket that died without either end noticing would otherwise hold its
-viewer, and with it the poller's busy rate, for as long as TCP takes to give
-up. The lifetime is longer than séanced's minute because the bars stand still
-for the few seconds before `reopen` sees the old stream has ended.
+A deploy ends every connection and refuses new ones for a moment. The page
+tries again by itself, which nobody asked for and nobody needs to be told of, so
+the layout names the page's address in `data-reopen-url`: the kit's flash says
+nothing of a failure there.
 
 ## Seeding, and why cancel has two meanings
 

@@ -170,7 +170,7 @@ kit's status tones rather than the accent: `--ok` for moving or done, `--warn`
 for stalled, `--bad` for failing, and `--muted` for waiting on something other
 than the swarm. A row's per-file bars take the same tone as its own.
 Each tone goes beside its word (`Health::word`, the tone in
-`web::page::downloads`), so colour is never the only way to read a row.
+`web::downloads`), so colour is never the only way to read a row.
 
 The page background is the icon's silhouette, once, very faint, `fixed` so it
 does not scroll. It is the silhouette and not the icon because flattening the

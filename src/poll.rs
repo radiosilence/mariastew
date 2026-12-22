@@ -14,6 +14,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use tokio::sync::{Notify, watch};
 
@@ -24,6 +25,16 @@ pub struct Snapshot {
     /// `None` when aria2 did not answer. Readers that act on transitions skip
     /// these: an outage is not every download disappearing.
     pub downloads: Option<Arc<Vec<Download>>>,
+    at: Instant,
+}
+
+impl Snapshot {
+    pub fn new(downloads: Option<Vec<Download>>) -> Self {
+        Self {
+            downloads: downloads.map(Arc::new),
+            at: Instant::now(),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -40,7 +51,7 @@ pub struct Poll {
 
 impl Poll {
     pub fn new() -> Self {
-        let (tx, _) = watch::channel(Arc::new(Snapshot { downloads: None }));
+        let (tx, _) = watch::channel(Arc::new(Snapshot::new(None)));
         Self {
             tx: Arc::new(tx),
             viewers: Arc::new(AtomicUsize::new(0)),
@@ -58,6 +69,14 @@ impl Poll {
     /// notifier and the reconciler.
     pub fn subscribe(&self) -> watch::Receiver<Arc<Snapshot>> {
         self.tx.subscribe()
+    }
+
+    /// The last snapshot, if it is no older than `age`. While a page is open
+    /// there is one at every tick, so only a page's first drawing after a quiet
+    /// spell has to ask aria2 itself.
+    pub fn latest(&self, age: Duration) -> Option<Arc<Snapshot>> {
+        let latest = self.tx.borrow().clone();
+        (latest.downloads.is_some() && latest.at.elapsed() <= age).then_some(latest)
     }
 
     /// Whether anyone has a page open, which is the only input to how hard
@@ -126,9 +145,7 @@ pub fn spawn(state: AppState) {
                         tracing::info!(failures, "poll: aria2 answering again");
                     }
                     failures = 0;
-                    Snapshot {
-                        downloads: Some(Arc::new(downloads)),
-                    }
+                    Snapshot::new(Some(downloads))
                 }
                 Err(e) => {
                     failures += 1;
@@ -142,10 +159,10 @@ pub fn spawn(state: AppState) {
                     if failures < OUTAGE_AFTER {
                         continue;
                     }
-                    Snapshot { downloads: None }
+                    Snapshot::new(None)
                 }
             };
-            let _ = state.poll.tx.send(Arc::new(snapshot));
+            state.poll.tx.send_replace(Arc::new(snapshot));
         }
     });
 }
@@ -156,7 +173,7 @@ const OUTAGE_AFTER: u32 = 3;
 #[cfg(test)]
 impl Poll {
     pub(crate) fn publish(&self, snapshot: Snapshot) {
-        let _ = self.tx.send(Arc::new(snapshot));
+        self.tx.send_replace(Arc::new(snapshot));
     }
 }
 
