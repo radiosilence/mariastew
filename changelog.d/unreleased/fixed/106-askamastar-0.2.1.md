@@ -1,0 +1,1 @@
+- **What is typed in the add sheet stays with it.** askamastar 0.2.1 no longer lets text typed in one form be posted for another when the page is drawn again.
