@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.11.0
+
+### Changed
+
+- **The page is served by askamastar.** An open page is still sent only what changed, now without a stream, fingerprints and signals of its own. Addresses are typed, so a button cannot name a route that does not exist. A sheet left open keeps what was typed in it when the page reconnects.
+
+### Fixed
+
+- **Buttons in a sheet are one size.** The cancel button is level with the one beside it (koan-kit-web 0.24.2).
+
+### Internal
+
+- **Dependencies are updated.** Every crate moves to its newest compatible release that is at least three days old. `cargo audit` now runs on every push to `main`, and a release waits for it.
+- **askamastar comes from crates.io.** 0.1.1 has fixes made since the commit it was pinned to, such as reading only pages of the site in place.
+
 ## 0.10.11
 
 ### Changed
