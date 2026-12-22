@@ -6,9 +6,9 @@ routes; docs/design.md explains why it behaves as it does.
 
 ## Web
 
-The web UI is askama templates and koan-kit-web components, patched over SSE by
-Datastar through askama_datastar. Its layout, the rules every page and stream
-follows, and the table of ids are in [ARCHITECTURE.md](ARCHITECTURE.md); keep
+The web UI is askama templates and koan-kit-web components, served and kept up
+to date by askamastar over Datastar. Its layout, the rules the page follows, and
+the table of ids are in [ARCHITECTURE.md](ARCHITECTURE.md); keep
 that table current when a region gains or loses an id. A new page, region or
 field a person controls goes in the escaping guard (`src/web/escaping.rs`).
 

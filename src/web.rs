@@ -1,13 +1,13 @@
 //! The web UI: one page, the downloads, server-rendered and patched over SSE by
 //! Datastar.
 //!
-//! The page is a module under [`page`], drawn by its templates under
-//! `templates/downloads/` inside the shared document ([`layout`]). It names a
-//! few regions by id, and Datastar morphs a region whole when the server sends
-//! it again: an action answering, or the page's live stream ([`stream`]),
-//! which sends a region only when it changed. Markup comes from templates and
-//! the kōan web kit's components alone, so every value in it is escaped exactly
-//! once, where a template writes it. `ARCHITECTURE.md` describes the layout.
+//! The page is a module, [`downloads`], drawn by its templates under
+//! `templates/downloads/` inside the shared document ([`layout`]). askamastar
+//! serves it and keeps an open one up to date, sending the elements with an id
+//! that differ from what the page last had. Addresses and actions are its typed
+//! routes. Markup comes from templates and the kōan web kit's components alone,
+//! so every value in it is escaped exactly once, where a template writes it.
+//! `ARCHITECTURE.md` describes the layout.
 //!
 //! Everything but sign-in, the probe and the static assets sits behind the
 //! session layer, which wraps the protected router whole so a route added
@@ -17,45 +17,38 @@
 
 use askama::Template;
 use askama_datastar::{Csp, Html, SecurityHeaders};
+use askamastar::RouterExt as _;
 use axum::Router;
 use axum::response::Response;
-use axum::routing::{get, post};
+use axum::routing::get;
 use koan_kit_web as kit;
 
 use crate::state::AppState;
 
 mod assets;
+mod downloads;
 #[cfg(test)]
 mod escaping;
 mod layout;
-mod page;
-mod stream;
 
-/// Every route the service answers, in one place: the page, its live stream,
-/// and the actions the page posts to, behind the session layer; sign-in, the
-/// probe and the assets outside it.
+/// Every route the service answers, in one place: the page and the actions it
+/// posts to, behind the session layer; sign-in, the probe and the assets
+/// outside it. A route's path is on its struct, beside its handler. askamastar
+/// refuses a POST that another site's page sent.
 pub fn router(state: AppState) -> Router {
-    use page::downloads::{self, add, destination};
+    use downloads::{add, destination};
 
-    let pages = Router::new().route("/", get(page::serve));
-    let streams = Router::new().route("/stream/downloads", get(stream::serve));
-    let actions = Router::new()
+    let protected = Router::new()
+        .page::<downloads::Downloads>()
         // The add sheet
-        .route("/add", get(add::fresh).post(add::add))
-        .route("/browse", get(destination::browse))
-        .route("/mkdir", post(destination::mkdir))
+        .handle(add::fresh)
+        .handle(add::add)
+        .handle(destination::browse)
+        .handle(destination::mkdir)
         // A download
-        .route("/downloads/{gid}/pause", post(downloads::pause))
-        .route("/downloads/{gid}/resume", post(downloads::resume))
-        .route("/downloads/{gid}/remove", post(downloads::remove));
-    let protected = pages
-        .merge(streams)
-        .merge(actions)
-        // A POST Datastar did not send is refused, which stops cross-site
-        // forgery whatever the cookie's `SameSite` allows.
-        .layer(axum::middleware::from_fn(
-            askama_datastar::require_datastar_on_post,
-        ))
+        .handle(downloads::pause)
+        .handle(downloads::resume)
+        .handle(downloads::remove)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::auth::extract::require_session,
@@ -64,6 +57,7 @@ pub fn router(state: AppState) -> Router {
         .merge(protected)
         .merge(crate::auth::routes::router())
         .merge(assets::router())
+        .datastar()
         .route("/healthz", get(|| async { "ok" }))
         .layer(SecurityHeaders::new(&csp()))
         // The default predicate leaves `text/event-stream` alone: an encoder
@@ -96,14 +90,10 @@ trait Draw: Template + Sized {
 
 impl<T: Template> Draw for T {}
 
-/// One patch as the whole answer.
-fn one(html: &Html) -> Response {
-    askama_datastar::events([html.patch().into()])
-}
-
 /// An error, as the flash over the page.
 fn failed(message: impl std::fmt::Display) -> Response {
-    one(&kit::Flash::bad(message.to_string()).html())
+    let flash = kit::Flash::bad(message.to_string());
+    askama_datastar::events([flash.patch().into()])
 }
 
 #[cfg(test)]
@@ -146,10 +136,10 @@ mod tests {
         assert_eq!(headers[header::REFERRER_POLICY], "same-origin");
     }
 
-    /// A POST Datastar did not send is refused before the session layer
-    /// answers for it, so another site's form cannot drive the queue.
+    /// Another site's form cannot drive the queue, whatever the cookie's
+    /// `SameSite` allows.
     #[tokio::test]
-    async fn a_post_datastar_did_not_send_is_refused() {
+    async fn a_post_from_another_site_is_refused() {
         use axum::body::Body;
         use axum::http::{Request, StatusCode};
         use tower::ServiceExt;
@@ -162,6 +152,7 @@ mod tests {
         let response = router(state)
             .oneshot(
                 Request::post("/downloads/abc/pause")
+                    .header("sec-fetch-site", "cross-site")
                     .header(
                         header::COOKIE,
                         format!("{}={session}", crate::auth::cookie::SESSION_COOKIE),

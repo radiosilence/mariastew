@@ -240,15 +240,13 @@ mod tests {
             gid: "fresh".to_string(),
             ..download(&root, Vec::new())
         };
-        let reachable = |downloads: Vec<Download>| crate::poll::Snapshot {
-            downloads: Some(Arc::new(downloads)),
-        };
+        let reachable = |downloads| crate::poll::Snapshot::new(Some(downloads));
         spawn_watcher(state.clone());
         tokio::task::yield_now().await;
 
         for snapshot in [
             reachable(vec![finished.clone()]),
-            crate::poll::Snapshot { downloads: None },
+            crate::poll::Snapshot::new(None),
             reachable(vec![finished.clone(), fresh]),
         ] {
             state.poll.publish(snapshot);

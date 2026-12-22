@@ -1,6 +1,9 @@
 //! The downloads page: the header's add button and its sheet ([`add`], with
-//! the [`destination`] picker), and the list, one panel per download, kept
-//! live by the page's stream (`stream::downloads`).
+//! the [`destination`] picker), and the list, one panel per download.
+//!
+//! The page is live: it is drawn again at each of the poller's snapshots
+//! (`poll`), and an open one is sent what differs. Each stream holds a
+//! [`crate::poll::Viewer`], which is what keeps the poller at the page's rate.
 //!
 //! aria2's shapes do not reach a template. Everything a download shows is
 //! worked out once in [`Download::new`] (the numbers formatted, the health
@@ -14,48 +17,58 @@ use std::time::Duration;
 
 use askama::Template;
 use askama_datastar::Html;
-use axum::extract::{Path, State};
+use askamastar::{Changes, Page, get, post, view};
+use axum::extract::State;
 use axum::response::Response;
+use futures_util::StreamExt as _;
+use futures_util::stream::unfold;
 use koan_kit_web as kit;
 
 use crate::activity::Entry;
 use crate::aria2::{self, Health, Status};
 use crate::auth::extract::CurrentSession;
+use crate::error::AppError;
 use crate::library::Removed;
 use crate::state::AppState;
-use crate::web::stream::downloads::{Seen, fingerprint};
+use crate::web::layout::Layout;
 use crate::web::{Draw, failed};
 
-pub(in crate::web) mod add;
-pub(in crate::web) mod destination;
+pub(super) mod add;
+pub(super) mod destination;
 
-/// The page's body.
-#[derive(Template)]
-#[template(path = "downloads/page.html")]
-pub(in crate::web) struct Page {
-    list: Html,
+use add::{Add, AddSheet};
+
+/// How old a snapshot may be for the page to be drawn from it. Several ticks at
+/// the page's rate, so an open page never asks aria2 itself.
+const FRESH: Duration = Duration::from_secs(1);
+
+/// The page's address.
+#[get("/")]
+pub(super) struct Downloads {}
+
+/// The page: every download, or what stands in for none.
+#[view("downloads/page.html")]
+pub(super) struct DownloadsView {
+    layout: Layout,
+    downloads: Vec<Html>,
+    /// aria2 did not answer: the list is the warning, until it does.
+    unreachable: bool,
 }
 
-impl Page {
-    /// The page as aria2 has it now, and what of it the stream need not send
-    /// again.
-    ///
-    /// A restarted aria2 sidecar does not blank the page: the add sheet is
-    /// still useful without a list, and the stream fills the list in the moment
-    /// aria2 answers. Only the actions still fail, since a silent success there
-    /// would be the wrong kind of tolerant.
-    pub(in crate::web) async fn of(state: &AppState) -> (Self, Seen) {
-        let (list, seen) = match state.aria2.downloads().await {
-            Ok(downloads) => {
-                let drawn = drawn(state, &downloads);
-                (List::of(&drawn).draw(), Seen::of(&drawn))
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "page: aria2 unreachable, drawing the warning");
-                (List::unreachable().draw(), Seen::unreachable())
-            }
+impl DownloadsView {
+    fn of(state: &AppState, downloads: Option<&[aria2::Download]>) -> Self {
+        let drawn = |d: &aria2::Download| {
+            // The log is keyed by gid, and a download with none (anything in
+            // aria2 before this pod started) is drawn without the panel.
+            let log = state.activity.entries(&d.gid);
+            let clearing = state.clearing.contains(&d.gid);
+            Download::new(d, log, clearing, state.config.poll_interval).draw()
         };
-        (Page { list }, seen)
+        Self {
+            layout: Layout,
+            downloads: downloads.unwrap_or_default().iter().map(drawn).collect(),
+            unreachable: downloads.is_none(),
+        }
     }
 
     /// The build serving this page: `Cargo.toml`'s version is what a release
@@ -66,61 +79,47 @@ impl Page {
     }
 }
 
-/// The list, `#downloads`: every download, or what stands in for none. Sent
-/// whole only when a download arrives, leaves or moves, since morphing by id
-/// can neither add an element nor remove one.
-#[derive(Template)]
-#[template(path = "downloads/list.html")]
-pub(in crate::web) struct List {
-    downloads: Vec<Html>,
-    /// aria2 did not answer: the list is the warning, until it does.
-    unreachable: bool,
-}
+impl Page for Downloads {
+    type Cx = (State<AppState>, CurrentSession);
+    type View = DownloadsView;
 
-impl List {
-    pub(in crate::web) fn of(drawn: &[Drawn]) -> Self {
-        Self {
-            downloads: drawn.iter().map(|d| d.html.clone()).collect(),
-            unreachable: false,
+    /// The page as aria2 has it now.
+    ///
+    /// A restarted aria2 sidecar does not blank the page: the add sheet is
+    /// still useful without a list, and the list fills in the moment aria2
+    /// answers. Only the actions still fail, since a silent success there would
+    /// be the wrong kind of tolerant.
+    async fn load(
+        &self,
+        (State(state), CurrentSession(session)): &Self::Cx,
+    ) -> axum::response::Result<DownloadsView> {
+        // A session signed out elsewhere is checked by nothing else while a
+        // page is open, which would leave it a live feed of the queue.
+        if state.sessions.get(&session.id).await.is_none() {
+            return Err(AppError::Unauthorized.into());
         }
+        let known = match state.poll.latest(FRESH) {
+            Some(latest) => latest,
+            None => match state.aria2.downloads().await {
+                Ok(downloads) => return Ok(DownloadsView::of(state, Some(&downloads))),
+                // Whether that is an outage is the poller's to say.
+                Err(e) => {
+                    tracing::warn!(error = %e, "page: aria2 did not answer, drawing what was last known");
+                    state.poll.last()
+                }
+            },
+        };
+        let downloads = known.downloads.as_deref().map(Vec::as_slice);
+        Ok(DownloadsView::of(state, downloads))
     }
 
-    pub(in crate::web) fn unreachable() -> Self {
-        Self {
-            downloads: Vec::new(),
-            unreachable: true,
-        }
+    fn changes(&self, (State(state), _): &Self::Cx) -> Option<Changes> {
+        let snapshots = unfold(state.poll.viewer(), |mut viewer| async {
+            viewer.next().await?;
+            Some(((), viewer))
+        });
+        Some(snapshots.boxed())
     }
-}
-
-/// A download as drawn, with what a stream compares it by.
-pub(in crate::web) struct Drawn {
-    pub(in crate::web) gid: String,
-    pub(in crate::web) html: Html,
-    pub(in crate::web) hash: String,
-}
-
-/// Every download drawn, each with its own history. The log is read per
-/// download because it is keyed by gid, and one with none (anything in aria2
-/// before this pod started) is drawn without the panel.
-pub(in crate::web) fn drawn(state: &AppState, downloads: &[aria2::Download]) -> Vec<Drawn> {
-    downloads
-        .iter()
-        .map(|d| {
-            let html = Download::new(
-                d,
-                state.activity.entries(&d.gid),
-                state.clearing.contains(&d.gid),
-                state.config.poll_interval,
-            )
-            .draw();
-            Drawn {
-                gid: d.gid.clone(),
-                hash: fingerprint(html.as_str()),
-                html,
-            }
-        })
-        .collect()
 }
 
 /// Files listed before the rest are folded into a count. A season pack is
@@ -132,7 +131,7 @@ const MAX_FILES_SHOWN: usize = 24;
 /// disclosures that say what aria2 is doing.
 #[derive(Template)]
 #[template(path = "downloads/download.html")]
-pub(in crate::web) struct Download {
+pub(super) struct Download {
     gid: String,
     name: String,
     /// The bar's numbers (`aria2::Download::progress_totals`): a total of
@@ -222,7 +221,7 @@ fn basename(path: &str) -> &str {
 }
 
 impl Download {
-    pub(in crate::web) fn new(
+    pub(super) fn new(
         d: &aria2::Download,
         log: Vec<Entry>,
         clearing: bool,
@@ -313,7 +312,7 @@ impl Download {
         }
     }
 
-    /// The panel's id, the region a stream sends again.
+    /// The panel's id, by which it is sent when it changes.
     fn id(&self) -> String {
         format!("dl-{}", self.gid)
     }
@@ -331,11 +330,6 @@ impl Download {
     /// The log panel's id, which keeps it open across a morph.
     fn log_id(&self) -> String {
         format!("log-{}", self.gid)
-    }
-
-    /// The address of an action on this download.
-    fn url(&self, verb: &str) -> String {
-        format!("/downloads/{}/{verb}", self.gid)
     }
 
     fn status(&self) -> kit::Status<'_> {
@@ -388,11 +382,14 @@ impl Download {
     }
 }
 
-/// Pause a download. The stream draws the change, so the answer is empty.
-pub(in crate::web) async fn pause(
-    State(state): State<AppState>,
-    Path(gid): Path<String>,
-) -> Response {
+#[post("/downloads/{gid}/pause")]
+pub(super) struct Pause {
+    gid: String,
+}
+
+/// Pause a download. The page's stream shows the change, so the answer is
+/// empty.
+pub(super) async fn pause(State(state): State<AppState>, Pause { gid }: Pause) -> Response {
     match state.aria2.pause(&gid).await {
         Ok(()) => {
             state.activity.record(&gid, "paused");
@@ -405,11 +402,14 @@ pub(in crate::web) async fn pause(
     }
 }
 
-/// Resume a download. The stream draws the change, so the answer is empty.
-pub(in crate::web) async fn resume(
-    State(state): State<AppState>,
-    Path(gid): Path<String>,
-) -> Response {
+#[post("/downloads/{gid}/resume")]
+pub(super) struct Resume {
+    gid: String,
+}
+
+/// Resume a download. The page's stream shows the change, so the answer is
+/// empty.
+pub(super) async fn resume(State(state): State<AppState>, Resume { gid }: Resume) -> Response {
     match state.aria2.unpause(&gid).await {
         Ok(()) => {
             state.activity.record(&gid, "resumed");
@@ -422,15 +422,20 @@ pub(in crate::web) async fn resume(
     }
 }
 
+#[post("/downloads/{gid}/remove")]
+pub(super) struct Remove {
+    gid: String,
+}
+
 /// Clear a download: a finished one leaves the list with its files, an
 /// unfinished one goes with what it wrote (`library::remove`). The answer
 /// waits for aria2 to let go, so the button's own wait is the wait. The stream
 /// draws the row going; the answer closes the question, if one was asked, or
 /// says why it is still there.
-pub(in crate::web) async fn remove(
+pub(super) async fn remove(
     State(state): State<AppState>,
     CurrentSession(session): CurrentSession,
-    Path(gid): Path<String>,
+    Remove { gid }: Remove,
 ) -> Response {
     match crate::library::remove(&state, &session.sub, &gid).await {
         Ok(Removed::Gone | Removed::AlreadyClearing) => {
@@ -515,12 +520,12 @@ mod tests {
         &html[..html.find("<details").expect("a row has its details")]
     }
 
-    /// A stream compares a row by its fingerprint, so a download drawn twice
-    /// from the same state must agree, or every pass would send it.
+    /// A page is sent what differs from its last drawing, so a download drawn
+    /// twice from the same state must agree, or every tick would send it.
     #[test]
-    fn a_download_drawn_twice_has_one_fingerprint() {
+    fn a_download_drawn_twice_is_the_same_markup() {
         for d in [moving(), finished()] {
-            assert_eq!(fingerprint(&draw(&d)), fingerprint(&draw(&d)));
+            assert_eq!(draw(&d), draw(&d));
         }
     }
 
@@ -767,10 +772,121 @@ mod tests {
 
     #[test]
     fn an_empty_list_says_so_and_an_unreachable_service_is_not_an_empty_list() {
-        let empty = List::of(&[]).draw();
+        let state = AppState::fixture(String::new());
+        let empty = DownloadsView::of(&state, Some(&[])).draw();
         assert!(empty.as_str().contains("nothing downloading"), "{empty:?}");
-        let down = List::unreachable().draw();
-        assert!(down.as_str().contains("unreachable"), "{down:?}");
+        let down = DownloadsView::of(&state, None).draw();
+        assert!(down.as_str().contains("service is unreachable"), "{down:?}");
         assert!(!down.as_str().contains("nothing downloading"));
+    }
+
+    fn signed_in(session: &str) -> axum::http::Request<axum::body::Body> {
+        axum::http::Request::get(Downloads::at().to_string())
+            .header("datastar-request", "true")
+            .header("last-event-id", "")
+            .header(
+                axum::http::header::COOKIE,
+                format!("{}={session}", crate::auth::cookie::SESSION_COOKIE),
+            )
+            .body(axum::body::Body::empty())
+            .unwrap()
+    }
+
+    async fn page_stream(state: &AppState) -> (String, axum::body::BodyDataStream) {
+        use tower::ServiceExt as _;
+        let session = state
+            .sessions
+            .create("tester", Duration::from_secs(60))
+            .await;
+        let response = crate::web::router(state.clone())
+            .oneshot(signed_in(&session))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        (session, response.into_body().into_data_stream())
+    }
+
+    async fn said(stream: &mut axum::body::BodyDataStream) -> Option<String> {
+        let next = tokio::time::timeout(Duration::from_secs(2), stream.next()).await;
+        let bytes = next.expect("the stream says something or ends")?.unwrap();
+        Some(String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    /// The saving: of two downloads, only what moved on one is sent.
+    #[tokio::test]
+    async fn an_open_page_is_sent_what_changed() {
+        let state = AppState::fixture(String::new());
+        let publish = |bytes| {
+            let still = aria2::Download {
+                gid: "still".to_string(),
+                ..finished()
+            };
+            let moving = aria2::Download {
+                completed_length: bytes,
+                ..moving()
+            };
+            let snapshot = crate::poll::Snapshot::new(Some(vec![still, moving]));
+            state.poll.publish(snapshot);
+        };
+        publish(1_000_000);
+        let (_, mut stream) = page_stream(&state).await;
+        assert!(said(&mut stream).await.unwrap().contains("</body>"));
+        publish(2_000_000);
+        let sent = said(&mut stream).await.unwrap();
+        assert!(sent.contains("dl-abc"), "{sent}");
+        assert!(!sent.contains("dl-still"), "{sent}");
+    }
+
+    /// An outage is the poller's to find, once for every page. A page that
+    /// asked for itself would be answered here, and draw the list.
+    #[tokio::test]
+    async fn a_page_open_in_an_outage_does_not_ask_aria2() {
+        let url = crate::web::escaping::aria2("/srv".to_string()).await;
+        let state = AppState::fixture(url);
+        state.poll.publish(crate::poll::Snapshot::new(None));
+        let (_, mut stream) = page_stream(&state).await;
+        let sent = said(&mut stream).await.unwrap();
+        assert!(sent.contains("service is unreachable"), "{sent}");
+    }
+
+    #[tokio::test]
+    async fn one_failed_answer_leaves_the_list_as_it_was_last_known() {
+        let state = AppState::fixture(String::new());
+        let known = crate::poll::Snapshot::new(Some(vec![moving()]));
+        state.poll.publish(known);
+        tokio::time::sleep(FRESH + Duration::from_millis(50)).await;
+        let (_, mut stream) = page_stream(&state).await;
+        let sent = said(&mut stream).await.unwrap();
+        assert!(sent.contains("dl-abc"), "{sent}");
+        assert!(!sent.contains("service is unreachable"), "{sent}");
+    }
+
+    /// Graceful shutdown waits for every response to finish, and a stream
+    /// never does by itself.
+    #[tokio::test]
+    async fn shutting_down_ends_the_stream() {
+        let state = AppState::fixture(String::new());
+        state
+            .poll
+            .publish(crate::poll::Snapshot::new(Some(Vec::new())));
+        let (_, mut stream) = page_stream(&state).await;
+        assert!(said(&mut stream).await.is_some());
+        state.poll.close();
+        assert!(said(&mut stream).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn signing_out_elsewhere_ends_the_stream() {
+        let state = AppState::fixture(String::new());
+        state
+            .poll
+            .publish(crate::poll::Snapshot::new(Some(Vec::new())));
+        let (session, mut stream) = page_stream(&state).await;
+        assert!(said(&mut stream).await.is_some());
+        state.sessions.delete(&session).await;
+        state
+            .poll
+            .publish(crate::poll::Snapshot::new(Some(vec![moving()])));
+        assert!(said(&mut stream).await.is_none());
     }
 }

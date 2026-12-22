@@ -87,14 +87,13 @@ rather than by remembering to decorate it.
 Everything below `/` requires a session; `/healthz`, the `/assets/*`
 files, and `/auth/*` are the only routes outside that layer. All of them are
 declared in one place, `web::router`; [ARCHITECTURE.md](ARCHITECTURE.md)
-describes how the page, its stream and its actions are put together.
+describes how the page and its actions are put together.
 
 | Route | Method | What |
 |---|---|---|
-| `/` | GET | The page: the add sheet and the download list, whole, or in place for a Datastar request |
-| `/stream/downloads` | GET | SSE stream, sending each download that changed and the list when one arrives or leaves. See [docs/design.md](docs/design.md) |
-| `/add` | GET | The add sheet's regions as a fresh sheet has them, asked for when it closes |
-| `/add` | POST | `magnet` (repeated) + `dir` form fields: validates the batch and starts each magnet resolving; the poll, the filter and applying the selection run detached (`add::start`), and their outcome shows up through the stream |
+| `/` | GET | The page: the add sheet and the download list, and an open page's live updates. See [docs/design.md](docs/design.md) |
+| `/add` | GET | The add sheet's regions as a fresh sheet has them, asked for when it opens |
+| `/add` | POST | `magnet` (repeated) + `dir` form fields: validates the batch and starts each magnet resolving; the poll, the filter and applying the selection run detached (`add::start`), and their outcome shows up on the page |
 | `/downloads/{gid}/pause` | POST | |
 | `/downloads/{gid}/resume` | POST | |
 | `/downloads/{gid}/remove` | POST | Marks the row `clearing`, waits for aria2 to let go, and deletes what an unfinished download wrote (`library::remove`). See [docs/design.md](docs/design.md) |

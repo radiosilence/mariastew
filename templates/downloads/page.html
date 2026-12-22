@@ -1,5 +1,6 @@
-{#- The bar is the name and the primary action on one row, since a phone in portrait can least afford vertical space.
-    The sheet reads its body from `/add` as it opens. #}
+{% extends "layout.html" %}
+{% block main %}
+{#- The bar is the name and the primary action on one row, since a phone in portrait can least afford vertical space. #}
 {%
     filter kit::wrap(
         kit::TopBar::new("mariastew", "/")
@@ -12,10 +13,33 @@
 %}
   {{ kit::Button::primary("add a download").icon(kit::icon::PLUS).opens("add").class("flex-1") }}
 {% endfilter %}
+<section id="downloads" class="flex flex-col gap-3 p-4" aria-label="downloads">
+  {%- if unreachable %}
+    {{
+        kit::Notice::warn(
+            "the download service is unreachable — the list will fill in when it answers.",
+        )
+        .icon(kit::icon::WARNING)
+    }}
+  {%- else if downloads.is_empty() %}
+    {{
+        kit::Empty::new("nothing downloading")
+            .detail("add a magnet link with the button above to start one.")
+            .icon(kit::icon::DOWNLOAD)
+    }}
+  {%- else %}
+    {%- for download in downloads %}
+      {{ download }}
+    {%- endfor %}
+  {%- endif %}
+</section>
+{% endblock %}
+{% block sheets %}
+{#- The sheet reads its body from its address as it opens. #}
 {{
     kit::Sheet::new("add", "add a download")
         .close("cancel")
-        .action(kit::Button::primary("add").post("/add").sends("add-form"))
-        .loads("/add")
+        .action(kit::Button::primary("add").post(Add::at().to_string()).sends("add-form"))
+        .loads(AddSheet::at().to_string())
 }}
-{{ list }}
+{% endblock %}

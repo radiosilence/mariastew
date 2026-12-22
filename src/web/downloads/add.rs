@@ -1,22 +1,22 @@
 //! The add sheet: one or more magnet rows and the destination they land in.
 //!
 //! The sheet (`kit::Sheet::loads`, drawn by the page) reads its body from
-//! `GET /add` each time it opens, so every attempt starts fresh however the
+//! [`AddSheet`] each time it opens, so every attempt starts fresh however the
 //! last one was abandoned. Adding answers with as little as it can. A batch
-//! that went in whole closes the sheet (`kit::Sheet::dismiss`), and the stream
-//! draws the new rows behind it, which is the confirmation. A batch refused or
+//! that went in whole closes the sheet (`kit::Sheet::dismiss`), and the page's
+//! stream draws the new rows behind it, which is the confirmation. A batch refused or
 //! partly taken answers with the sheet's two regions it changed: `#add-error`
 //! saying why, and `#magnets` holding only the magnets that did not go in, so
 //! pressing add again sends only those.
 
 use askama::Template;
 use askama_datastar::Html;
+use askamastar::{get, post};
 use axum::extract::State;
 use axum::response::Response;
-use axum_extra::extract::Form;
 use koan_kit_web as kit;
 
-use super::destination::Destination;
+use super::destination::{Destination, Mkdir};
 use crate::add::{self, Refused};
 use crate::auth::extract::CurrentSession;
 use crate::state::AppState;
@@ -77,22 +77,28 @@ impl Error {
     }
 }
 
+/// Where the sheet reads its body.
+#[get("/add")]
+pub(in crate::web) struct AddSheet {}
+
 /// The sheet's body as a fresh sheet has it: one blank row, no error, the
 /// destinations at the top.
-pub(in crate::web) async fn fresh(State(state): State<AppState>) -> Response {
+pub(in crate::web) async fn fresh(
+    State(state): State<AppState>,
+    AddSheet {}: AddSheet,
+) -> Response {
     match kit::Markup::render(&Body::of(&state)) {
         Ok(body) => askama_datastar::events([kit::Sheet::fill("add", body).into()]),
         Err(e) => crate::web::failed(e),
     }
 }
 
-/// One `magnet` per row, so the field repeats, which axum's own `Form` cannot
-/// read into a list.
-#[derive(serde::Deserialize)]
-pub(in crate::web) struct AddForm {
-    #[serde(default, rename = "magnet")]
-    magnets: Vec<String>,
-    #[serde(default)]
+/// One `magnet` per row.
+#[post("/add")]
+pub(in crate::web) struct Add {
+    #[default(Vec::new())]
+    magnet: Vec<String>,
+    #[default(String::new())]
     dir: String,
 }
 
@@ -133,13 +139,13 @@ fn refused_message(total: usize, refused: &[Refused]) -> String {
 pub(in crate::web) async fn add(
     State(state): State<AppState>,
     CurrentSession(session): CurrentSession,
-    Form(form): Form<AddForm>,
+    form: Add,
 ) -> Response {
     let refuse =
         |message: &str| askama_datastar::events([Error::of(message).draw().patch().into()]);
     // Blank rows are rows someone added and never filled, not mistakes.
     let rows: Vec<(usize, &str)> = form
-        .magnets
+        .magnet
         .iter()
         .map(|m| m.trim())
         .enumerate()
@@ -149,7 +155,7 @@ pub(in crate::web) async fn add(
         return refuse("Paste a magnet link.");
     }
     if let Some((row, _)) = rows.iter().find(|(_, m)| !add::is_magnet(m)) {
-        return if form.magnets.len() == 1 {
+        return if form.magnet.len() == 1 {
             refuse("That is not a magnet link.")
         } else {
             refuse(&format!("Link {} is not a magnet link.", row + 1))
@@ -196,11 +202,11 @@ mod tests {
     }
 
     async fn answer(state: AppState, magnets: &[&str]) -> String {
-        let form = AddForm {
-            magnets: magnets.iter().map(|m| m.to_string()).collect(),
+        let form = Add {
+            magnet: magnets.iter().map(|m| m.to_string()).collect(),
             dir: "/mnt/kontent/movies".to_string(),
         };
-        let response = add(State(state), CurrentSession(session()), Form(form)).await;
+        let response = add(State(state), CurrentSession(session()), form).await;
         let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
             .await
             .unwrap();

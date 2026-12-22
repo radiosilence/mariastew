@@ -58,12 +58,10 @@ static SERVED: [(&str, &Asset); 10] = [
     ("/assets/icon-512-maskable.png", &ICON_512_MASKABLE),
 ];
 
-/// The assets, Datastar as askama_datastar vendors it, and the kit's typeface
-/// beside the stylesheet, where the stylesheet asks for it.
+/// The assets, and the kit's typeface beside the stylesheet, where the
+/// stylesheet asks for it.
 pub(super) fn router() -> Router<AppState> {
-    let mut router = Router::new()
-        .route("/assets/datastar.js", get(askama_datastar::script::serve))
-        .route("/assets/geist-mono.woff2", get(kit::font::serve));
+    let mut router = Router::new().route("/assets/geist-mono.woff2", get(kit::font::serve));
     for (path, asset) in &SERVED {
         router = router.route(path, get(asset.serve()));
     }
