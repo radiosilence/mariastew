@@ -1,1 +1,0 @@
-- **askamastar follows its `main`.** The commit it was pinned to lacked fixes made since, such as reading only pages of the site in place. `Cargo.lock` still names one commit, moved by `cargo update -p askamastar`.
