@@ -98,14 +98,19 @@ impl Page for Downloads {
         if state.sessions.get(&session.id).await.is_none() {
             return Err(AppError::Unauthorized.into());
         }
-        if let Some(latest) = state.poll.latest(FRESH) {
-            let downloads = latest.downloads.as_deref().map(Vec::as_slice);
-            return Ok(DownloadsView::of(state, downloads));
-        }
-        let downloads = state.aria2.downloads().await.inspect_err(
-            |e| tracing::warn!(error = %e, "page: aria2 unreachable, drawing the warning"),
-        );
-        Ok(DownloadsView::of(state, downloads.ok().as_deref()))
+        let known = match state.poll.latest(FRESH) {
+            Some(latest) => latest,
+            None => match state.aria2.downloads().await {
+                Ok(downloads) => return Ok(DownloadsView::of(state, Some(&downloads))),
+                // Whether that is an outage is the poller's to say.
+                Err(e) => {
+                    tracing::warn!(error = %e, "page: aria2 did not answer, drawing what was last known");
+                    state.poll.last()
+                }
+            },
+        };
+        let downloads = known.downloads.as_deref().map(Vec::as_slice);
+        Ok(DownloadsView::of(state, downloads))
     }
 
     fn changes(&self, (State(state), _): &Self::Cx) -> Option<Changes> {
@@ -830,6 +835,30 @@ mod tests {
         let sent = said(&mut stream).await.unwrap();
         assert!(sent.contains("dl-abc"), "{sent}");
         assert!(!sent.contains("dl-still"), "{sent}");
+    }
+
+    /// An outage is the poller's to find, once for every page. A page that
+    /// asked for itself would be answered here, and draw the list.
+    #[tokio::test]
+    async fn a_page_open_in_an_outage_does_not_ask_aria2() {
+        let url = crate::web::escaping::aria2("/srv".to_string()).await;
+        let state = AppState::fixture(url);
+        state.poll.publish(crate::poll::Snapshot::new(None));
+        let (_, mut stream) = page_stream(&state).await;
+        let sent = said(&mut stream).await.unwrap();
+        assert!(sent.contains("unreachable"), "{sent}");
+    }
+
+    #[tokio::test]
+    async fn one_failed_answer_leaves_the_list_as_it_was_last_known() {
+        let state = AppState::fixture(String::new());
+        let known = crate::poll::Snapshot::new(Some(vec![moving()]));
+        state.poll.publish(known);
+        tokio::time::sleep(FRESH + Duration::from_millis(50)).await;
+        let (_, mut stream) = page_stream(&state).await;
+        let sent = said(&mut stream).await.unwrap();
+        assert!(sent.contains("dl-abc"), "{sent}");
+        assert!(!sent.contains("unreachable"), "{sent}");
     }
 
     /// Graceful shutdown waits for every response to finish, and a stream

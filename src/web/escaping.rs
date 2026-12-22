@@ -67,7 +67,7 @@ fn download(gid: &str, status: &str, dir: &str) -> serde_json::Value {
 
 /// An aria2 holding one download moving and one failed, both hostile, which
 /// refuses every magnet as one it already has.
-async fn aria2(dir: String) -> String {
+pub(super) async fn aria2(dir: String) -> String {
     let rpc = move |Json(body): Json<serde_json::Value>| {
         let dir = dir.clone();
         async move {

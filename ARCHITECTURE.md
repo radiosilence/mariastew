@@ -97,8 +97,10 @@ nothing is kept in signals.
 `poll::Viewer` that keeps the poller at the page's rate. The page starts no
 work and asks aria2 nothing while one is open: `load` draws the poller's last
 snapshot, and asks aria2 itself only when that is over a second old, as it is
-for the first page after a quiet spell. `load` also rechecks the session, so a
-sign-out elsewhere ends the updates and sends the page to sign-in.
+for the first page after a quiet spell. If aria2 does not answer then, the page
+is drawn from the last snapshot, since only the poller calls an outage. `load`
+also rechecks the session, so a sign-out elsewhere ends the updates and sends
+the page to sign-in.
 
 The page must be the same markup when drawn twice from one state, or every
 snapshot would send it. The kit names each control's busy signal by what the

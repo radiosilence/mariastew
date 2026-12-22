@@ -25,14 +25,15 @@ pub struct Snapshot {
     /// `None` when aria2 did not answer. Readers that act on transitions skip
     /// these: an outage is not every download disappearing.
     pub downloads: Option<Arc<Vec<Download>>>,
-    at: Instant,
+    /// `None` before the first poll, which says nothing about aria2.
+    at: Option<Instant>,
 }
 
 impl Snapshot {
     pub fn new(downloads: Option<Vec<Download>>) -> Self {
         Self {
             downloads: downloads.map(Arc::new),
-            at: Instant::now(),
+            at: Some(Instant::now()),
         }
     }
 }
@@ -51,7 +52,10 @@ pub struct Poll {
 
 impl Poll {
     pub fn new() -> Self {
-        let (tx, _) = watch::channel(Arc::new(Snapshot::new(None)));
+        let (tx, _) = watch::channel(Arc::new(Snapshot {
+            downloads: None,
+            at: None,
+        }));
         Self {
             tx: Arc::new(tx),
             viewers: Arc::new(AtomicUsize::new(0)),
@@ -71,12 +75,21 @@ impl Poll {
         self.tx.subscribe()
     }
 
-    /// The last snapshot, if it is no older than `age`. While a page is open
-    /// there is one at every tick, so only a page's first drawing after a quiet
-    /// spell has to ask aria2 itself.
+    /// The last snapshot, if it is no older than `age`, an outage included.
+    /// While a page is open there is one at every tick, so only a page's first
+    /// drawing after a quiet spell has to ask aria2 itself.
     pub fn latest(&self, age: Duration) -> Option<Arc<Snapshot>> {
-        let latest = self.tx.borrow().clone();
-        (latest.downloads.is_some() && latest.at.elapsed() <= age).then_some(latest)
+        let latest = self.last();
+        latest
+            .at
+            .is_some_and(|at| at.elapsed() <= age)
+            .then_some(latest)
+    }
+
+    /// The last snapshot, however old: what is known when aria2 does not
+    /// answer, and nothing if it never has or the poller calls it an outage.
+    pub fn last(&self) -> Arc<Snapshot> {
+        self.tx.borrow().clone()
     }
 
     /// Whether anyone has a page open, which is the only input to how hard
