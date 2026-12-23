@@ -36,7 +36,7 @@ mod layout;
 /// outside it. A route's path is on its struct, beside its handler. askamastar
 /// refuses a POST that another site's page sent.
 pub fn router(state: AppState) -> Router {
-    use downloads::{add, destination};
+    use downloads::{actions, add, destination};
 
     let protected = Router::new()
         .page::<downloads::Downloads>()
@@ -46,9 +46,9 @@ pub fn router(state: AppState) -> Router {
         .handle(destination::browse)
         .handle(destination::mkdir)
         // A download
-        .handle(downloads::pause)
-        .handle(downloads::resume)
-        .handle(downloads::remove)
+        .handle(actions::pause)
+        .handle(actions::resume)
+        .handle(actions::remove)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::auth::extract::require_session,
