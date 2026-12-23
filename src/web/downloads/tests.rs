@@ -120,3 +120,43 @@ async fn signing_out_elsewhere_ends_the_stream() {
         .publish(crate::poll::Snapshot::new(Some(vec![moving()])));
     assert!(said(&mut stream).await.is_none());
 }
+
+/// What it costs an open page that one of 20 downloads moves, each with 24 files:
+/// `cargo test --release costs -- --ignored --nocapture`.
+#[tokio::test]
+#[ignore = "a measurement, which asserts nothing"]
+async fn what_a_moving_download_costs() {
+    let state = AppState::fixture(String::new());
+    let file = |index: u32| aria2::File {
+        index,
+        path: format!("/mnt/kontent/tv/Show/Show.S01E{index:02}.mkv"),
+        length: 44_739_242,
+        completed_length: 22_369_621,
+        selected: true,
+    };
+    let publish = |bytes: u64| {
+        let download = |n: u32| aria2::Download {
+            gid: format!("gid{n}"),
+            files: (1..=24).map(file).collect(),
+            ..moving()
+        };
+        let mut downloads: Vec<_> = (0..20).map(download).collect();
+        downloads[7].files[0].completed_length = bytes;
+        let snapshot = crate::poll::Snapshot::new(Some(downloads));
+        state.poll.publish(snapshot);
+    };
+    publish(0);
+    let (_, mut stream) = page_stream(&state).await;
+    let page = said(&mut stream).await.unwrap();
+    let (mut took, mut sent) = (Vec::new(), 0);
+    for n in 1..=40 {
+        // Longer than changes are held together for, so each is sent as it comes.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let began = std::time::Instant::now();
+        publish(n * 500_000);
+        sent = said(&mut stream).await.unwrap().len();
+        took.push(began.elapsed());
+    }
+    took.sort_unstable();
+    println!("page {} B, change {sent} B in {:?}", page.len(), took[20]);
+}
