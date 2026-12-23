@@ -899,7 +899,7 @@ dependencies = [
 [[package]]
 name = "koan-kit-web"
 version = "0.28.0"
-source = "git+https://github.com/radiosilence/koan?rev=4ca093b74#4ca093b745b702fd0da8752f977cf3201e402ee0"
+source = "git+https://github.com/radiosilence/koan?rev=bd17e5833#bd17e58332c33088351dc1d88f0b609bad1ea02b"
 dependencies = [
  "askama",
  "askama_datastar",
