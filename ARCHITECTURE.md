@@ -13,8 +13,8 @@ row's status means, why cancel has two meanings) is in
 ## The service
 
 `main.rs` builds one `AppState` (configuration, the aria2 client, sessions,
-the poller, the activity log and the in-flight marks) and serves
-`web::router` on one listener.
+the poller, the activity log, the in-flight marks and the topics that tell open
+pages of a change) and serves `web::router` on one listener.
 
 - **Configuration** is read once at start (`Config::from_env`); a missing or
   malformed value fails startup.
@@ -23,7 +23,12 @@ the poller, the activity log and the in-flight marks) and serves
   construction. Sign-in is OIDC against the estate's issuer (`auth::oidc`).
 - **The poller** (`poll`) is the only thing that asks aria2 what it holds: one
   task, at the page's rate while any page is open and the notifier's while
-  none is, publishing snapshots on a `watch` channel.
+  none is, publishing snapshots on a `watch` channel. aria2 does not say what
+  changed, so each snapshot is compared with the one before as it is published.
+- **Topics** (`live`) are what a page can be told of: the list, one download,
+  one session. Each is told of where it is written: the poller tells of what
+  differs, the activity log of the downloads that show the log written to, the
+  clearing mark of its download, and signing out of its session.
 - **Adding** (`add`) starts a magnet in aria2 and finishes it detached: it
   follows the magnet to the download it becomes, narrows that to the files
   worth keeping (`filter`) and releases it. `resume` finishes an add a restart
@@ -52,7 +57,9 @@ over the glue in [askama_datastar](https://github.com/radiosilence/askama-datast
 src/web.rs                                 the route table, Draw, and answer helpers
 src/web/assets.rs                          the embedded files and their fingerprinted URLs
 src/web/layout.rs                          what the shared document needs of a view
-src/web/downloads.rs                       the Downloads page: the list, a download, its actions
+src/web/downloads.rs                       the Downloads page: the list
+src/web/downloads/download.rs              one download, a part of the page
+src/web/downloads/actions.rs               pause, resume and remove
 src/web/downloads/add.rs                   the add sheet and POST /add
 src/web/downloads/destination.rs           the destination picker, GET /browse and POST /mkdir
 src/web/escaping.rs                        the escaping guard (tests)
@@ -87,25 +94,38 @@ session layer.
 
 ### The page
 
-`Downloads` says how it is loaded (`Page::load`) and when to look again
+`Downloads` says how it is loaded (`Page::load`) and what it follows
 (`Page::changes`), and askamastar does the rest: it draws the page whole for a
-browser, and for an open one draws it again at each change and sends the
-elements with an `id` that differ. There is one way to draw the list, and
-nothing is kept in signals.
+browser, and for an open one loads what changed, at most four times a second,
+and sends the elements with an `id` that differ. Nothing is kept in signals.
 
-`changes` yields at each of the poller's snapshots, and holds the
-`poll::Viewer` that keeps the poller at the page's rate. The page starts no
-work and asks aria2 nothing while one is open: `load` draws the poller's last
-snapshot, and asks aria2 itself only when that is over a second old, as it is
-for the first page after a quiet spell. If aria2 does not answer then, the page
-is drawn from the last snapshot, since only the poller calls an outage. `load`
-also rechecks the session, so a sign-out elsewhere ends the updates and sends
-the page to sign-in.
+The page follows `Topic::List`: which downloads there are and in what order, and
+whether aria2 answers. Each download is a `Part` that follows its own
+`Topic::Download(gid)`, so one that moves is read from the last snapshot, drawn
+and sent, and neither the page nor another download is. Its bar and the bar of
+each file have ids of their own, since those are what moves: a change to one is
+sent without the panel and the list of files around it. When the list changes
+the page is loaded, and every download is drawn from the snapshot it read.
 
-The page must be the same markup when drawn twice from one state, or every
-snapshot would send it. The kit names each control's busy signal by what the
-control is, so a row holds still; a row redrawn while its own request runs
-keeps its spinner turning.
+Neither asks aria2 for anything. The page's `load` draws the poller's last
+snapshot; when that is over a second old, as it is for the first page after a
+quiet spell, it wakes the poller and waits for one. If aria2 does not answer
+then, the page is drawn from the last snapshot, since only the poller calls an
+outage. An open page holds `Poll::watching`, which keeps the poller at the
+page's rate and tells of nothing but the service stopping.
+
+The session is checked where the page is: by the session layer at each
+connection, about once a minute, and by the page's `load`. The page follows its
+session, so signing out elsewhere has it loaded and refused at once, which ends
+the updates of every part of it and sends the browser to sign-in. A download's
+own `load` does not look the session up. It runs up to four times a second for
+each download that moves, and could only find what the page has been told of
+already.
+
+A part must be the same markup when drawn twice from one state, or it would be
+sent at every change to its download. The kit names each control's busy signal by
+what the control is, so a row holds still; a row redrawn while its own request
+runs keeps its spinner turning.
 
 What only the browser knows sits in one element under `askamastar::keep`,
 which a redraw leaves alone: the add sheet with what was read into it, the
@@ -114,15 +134,14 @@ same element, since it differs at every drawing.
 
 ### Actions
 
-An action changes something and answers with as little as it can:
+An action changes something and draws none of the page:
 
-- **Pause, resume, clear**: the page's updates show the change, so the answer is
-  empty, or a flash when aria2 refused. An answer that is an error status, whose
-  body Datastar drops, is said by the flash region itself
-  (`kit::Flash::region().failed`), and a 401 sends the page to sign-in. Clear waits for aria2 to let go
-  (`library::remove`), so the button's own wait is the wait, and closes the
-  page's question with `kit::Confirm::close` when cancelling an unfinished
-  download asked one.
+- **Pause, resume, clear**: each redirects to the page, which is open and shows
+  the change by itself, or answers an error status with why aria2 did not do it.
+  The kit says that in the question the action was asked by, and otherwise as a
+  flash; a 401 sends the page to sign-in. Clear waits for aria2 to let go
+  (`library::remove`), so the button's own wait is the wait, and the question
+  that cancelling an unfinished download asks closes when it is answered.
 - **Add**: the sheet is a `kit::Sheet::loads`, which reads its body
   afresh each time it opens, so an abandoned attempt leaves nothing behind. A
   batch that went in whole answers `kit::Sheet::dismiss`, which closes it; the
@@ -161,7 +180,8 @@ drawings of the same thing, has what is around it sent instead:
 | Where | Ids |
 |---|---|
 | Layout | `main`, and `kept`, which a redraw leaves alone |
-| Downloads | `downloads`, each download's `dl-<gid>`, and its `details-<gid>`, `files-<gid>` and `log-<gid>`, whose ids are what make the kit's `Disclosure` keep a panel open across a morph |
+| Downloads | `downloads` |
+| A download | `dl-<gid>`; its bar `moved-<gid>` and each file's `file-<gid>-<index>`, which are sent alone as they move; and `details-<gid>`, `files-<gid>` and `log-<gid>`, whose ids are what make the kit's `Disclosure` keep a panel open across a morph |
 | The add sheet | `magnets`, `add-error`, `destination` |
 
 Two more ids are named by something outside them rather than patched: the

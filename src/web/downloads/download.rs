@@ -10,12 +10,15 @@
 
 use std::time::Duration;
 
-use askama::Template;
+use askamastar::{Changes, Part, view};
+use axum::http::StatusCode;
 use koan_kit_web as kit;
 
 use super::actions::{Pause, Remove, Resume};
 use crate::activity::Entry;
 use crate::aria2::{self, Health, Status};
+use crate::live::Topic;
+use crate::state::AppState;
 
 #[cfg(test)]
 pub(super) mod tests;
@@ -27,8 +30,7 @@ const MAX_FILES_SHOWN: usize = 24;
 
 /// One download: `#dl-<gid>`, a panel that says how it is going, with
 /// disclosures that say what aria2 is doing.
-#[derive(Template)]
-#[template(path = "downloads/download.html")]
+#[view("downloads/download.html")]
 pub(super) struct Download {
     gid: String,
     name: String,
@@ -86,6 +88,8 @@ pub(super) struct Download {
 /// A file of the torrent. A deselected file is listed, not hidden: what the
 /// filter refused was otherwise visible only in the log.
 struct File {
+    /// aria2's number for it, which no other file of the torrent has.
+    index: u32,
     name: String,
     size: String,
     /// Selected files only: a deselected file's own bar would report only
@@ -99,6 +103,28 @@ struct File {
 struct Line {
     at_ms: i64,
     message: String,
+}
+
+impl Part for Download {
+    type Key = String;
+    type Cx = AppState;
+
+    fn key(&self) -> String {
+        self.gid.clone()
+    }
+
+    /// From the last snapshot, so aria2 is asked nothing. Who may see it is the
+    /// page's to say, which ends once its session does.
+    async fn load(gid: String, state: &AppState) -> axum::response::Result<Self> {
+        let last = state.poll.last();
+        let mut listed = last.downloads.iter().flat_map(|downloads| downloads.iter());
+        let download = listed.find(|d| d.gid == gid).ok_or(StatusCode::NOT_FOUND)?;
+        Ok(Self::of(state, download))
+    }
+
+    fn changes(gid: String, state: &AppState) -> Changes {
+        state.topics.follow([Topic::Download(gid)])
+    }
 }
 
 /// A health's tone. Colour is never the only reading: the word
@@ -119,12 +145,16 @@ fn basename(path: &str) -> &str {
 }
 
 impl Download {
-    pub(super) fn new(
-        d: &aria2::Download,
-        log: Vec<Entry>,
-        clearing: bool,
-        poll: Duration,
-    ) -> Self {
+    /// `d` with what this service knows of it. The log is by gid, and one with
+    /// none (anything in aria2 before this pod started) is drawn without its
+    /// panel.
+    pub(super) fn of(state: &AppState, d: &aria2::Download) -> Self {
+        let log = state.activity.entries(&d.gid);
+        let clearing = state.clearing.contains(&d.gid);
+        Self::new(d, log, clearing, state.config.poll_interval)
+    }
+
+    fn new(d: &aria2::Download, log: Vec<Entry>, clearing: bool, poll: Duration) -> Self {
         let health = d.health();
         // Not a health: nothing has been asked of the swarm, so this is a fact
         // about a request in flight. It still outranks the reading:
@@ -182,6 +212,7 @@ impl Download {
                 .iter()
                 .take(MAX_FILES_SHOWN)
                 .map(|f| File {
+                    index: f.index,
                     name: basename(&f.path).to_string(),
                     size: kit::size(f.length),
                     percent: (f.selected && f.length > 0)
@@ -215,6 +246,16 @@ impl Download {
         format!("dl-{}", self.gid)
     }
 
+    /// The bar's id. It and [`file_id`](Self::file_id) are what moves, so they
+    /// are sent without the panel and the list of files around them.
+    fn moved_id(&self) -> String {
+        format!("moved-{}", self.gid)
+    }
+
+    fn file_id(&self, file: &File) -> String {
+        format!("file-{}-{}", self.gid, file.index)
+    }
+
     /// The readings' id, which keeps them open across a morph.
     fn details_id(&self) -> String {
         format!("details-{}", self.gid)
@@ -239,6 +280,7 @@ impl Download {
 
     fn transfer(&self) -> kit::Transfer<'static> {
         kit::Transfer::new(self.bytes, self.total)
+            .id(self.moved_id())
             .rate(self.rate, self.measured_at_ms)
             .every(self.every)
             .tone(self.tone)
@@ -246,8 +288,9 @@ impl Download {
             .class("mt-2")
     }
 
-    fn file_meter(&self, percent: impl Into<kit::Amount>) -> kit::Meter<'static> {
+    fn file_meter(&self, file: &File, percent: impl Into<kit::Amount>) -> kit::Meter<'static> {
         kit::Meter::new(percent, 100.0)
+            .id(self.file_id(file))
             .tone(self.tone)
             .label("file")
             .class("mt-1")

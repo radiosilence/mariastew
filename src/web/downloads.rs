@@ -1,24 +1,22 @@
 //! The downloads page: the header's add button and its sheet ([`add`], with
 //! the [`destination`] picker), and the list, one panel per download.
 //!
-//! The page is live: it is drawn again at each of the poller's snapshots
-//! (`poll`), and an open one is sent what differs. Each stream holds a
-//! [`crate::poll::Viewer`], which is what keeps the poller at the page's rate.
+//! The page follows which downloads there are, and each [`Download`] is a part
+//! of it that follows itself, so one that moves is all that is read, drawn and
+//! sent. An open page is also what keeps the poller (`poll`) at its rate.
 
 use std::time::Duration;
 
-use askama_datastar::Html;
-use askamastar::{Changes, Page, get, view};
+use askamastar::{Changes, Live, Page, Part as _, get, view};
 use axum::extract::State;
-use futures_util::StreamExt as _;
-use futures_util::stream::unfold;
+use axum::http::StatusCode;
 use koan_kit_web as kit;
 
 use crate::aria2;
 use crate::auth::extract::CurrentSession;
 use crate::error::AppError;
+use crate::live::Topic;
 use crate::state::AppState;
-use crate::web::Draw;
 use crate::web::layout::Layout;
 
 pub(super) mod actions;
@@ -31,8 +29,8 @@ mod tests;
 use add::{Add, AddSheet};
 use download::Download;
 
-/// How old a snapshot may be for the page to be drawn from it. Several ticks at
-/// the page's rate, so an open page never asks aria2 itself.
+/// How old a snapshot may be for the page to be drawn from it: several ticks at
+/// the page's rate.
 const FRESH: Duration = Duration::from_secs(1);
 
 /// The page's address.
@@ -43,23 +41,19 @@ pub(super) struct Downloads {}
 #[view("downloads/page.html")]
 pub(super) struct DownloadsView {
     layout: Layout,
-    downloads: Vec<Html>,
+    downloads: Vec<Live<Download>>,
     /// aria2 did not answer: the list is the warning, until it does.
     unreachable: bool,
 }
 
 impl DownloadsView {
     fn of(state: &AppState, downloads: Option<&[aria2::Download]>) -> Self {
-        let drawn = |d: &aria2::Download| {
-            // The log is keyed by gid, and a download with none (anything in
-            // aria2 before this pod started) is drawn without the panel.
-            let log = state.activity.entries(&d.gid);
-            let clearing = state.clearing.contains(&d.gid);
-            Download::new(d, log, clearing, state.config.poll_interval).draw()
-        };
+        let listed = downloads.unwrap_or_default().iter();
         Self {
             layout: Layout,
-            downloads: downloads.unwrap_or_default().iter().map(drawn).collect(),
+            downloads: listed
+                .map(|d| Download::of(state, d).into_live(state))
+                .collect(),
             unreachable: downloads.is_none(),
         }
     }
@@ -86,31 +80,21 @@ impl Page for Downloads {
         &self,
         (State(state), CurrentSession(session)): &Self::Cx,
     ) -> axum::response::Result<DownloadsView> {
-        // A session signed out elsewhere is checked by nothing else while a
-        // page is open, which would leave it a live feed of the queue.
+        if state.poll.is_closing() {
+            return Err(StatusCode::SERVICE_UNAVAILABLE.into());
+        }
+        // The page follows its session, so one signed out elsewhere is refused
+        // here at once, and its stream ends with every part of it.
         if state.sessions.get(&session.id).await.is_none() {
             return Err(AppError::Unauthorized.into());
         }
-        let known = match state.poll.latest(FRESH) {
-            Some(latest) => latest,
-            None => match state.aria2.downloads().await {
-                Ok(downloads) => return Ok(DownloadsView::of(state, Some(&downloads))),
-                // Whether that is an outage is the poller's to say.
-                Err(e) => {
-                    tracing::warn!(error = %e, "page: aria2 did not answer, drawing what was last known");
-                    state.poll.last()
-                }
-            },
-        };
+        let known = state.poll.latest(FRESH).await;
         let downloads = known.downloads.as_deref().map(Vec::as_slice);
         Ok(DownloadsView::of(state, downloads))
     }
 
-    fn changes(&self, (State(state), _): &Self::Cx) -> Option<Changes> {
-        let snapshots = unfold(state.poll.viewer(), |mut viewer| async {
-            viewer.next().await?;
-            Some(((), viewer))
-        });
-        Some(snapshots.boxed())
+    fn changes(&self, (State(state), CurrentSession(session)): &Self::Cx) -> Option<Changes> {
+        let topics = [Topic::List, Topic::Session(session.id.clone())];
+        Some(state.topics.follow(topics).or(state.poll.watching()))
     }
 }

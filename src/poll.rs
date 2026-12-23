@@ -8,17 +8,22 @@
 //!
 //! Here it is one task. The RPC happens once per tick however many pages are
 //! open, at the page's rate (`POLL_MS`) while anyone is watching and at the
-//! notifier's (`IDLE_POLL_MS`) while nobody is. What a page is shown is the
-//! web layer's business: each live stream draws the snapshots it reads, and
-//! sends only what changed.
+//! notifier's (`IDLE_POLL_MS`) while nobody is. Each snapshot is compared with
+//! the one before, once, and the open pages are told of the downloads that
+//! differ (`live`), so one that is paused or done costs a page nothing while
+//! another moves.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use askamastar::Topics;
+use futures_util::Stream;
+use futures_util::stream::once;
 use tokio::sync::{Notify, watch};
 
 use crate::aria2::Download;
+use crate::live::Topic;
 use crate::state::AppState;
 
 pub struct Snapshot {
@@ -36,6 +41,24 @@ impl Snapshot {
             at: Some(Instant::now()),
         }
     }
+
+    /// What is not as it was `before`. Where the list is not, that is all: a
+    /// page draws every download again with it.
+    fn since(&self, before: &Self) -> Vec<Topic> {
+        fn gid(d: &Download) -> &str {
+            &d.gid
+        }
+        match (self.downloads.as_deref(), before.downloads.as_deref()) {
+            (None, None) => Vec::new(),
+            (Some(is), Some(was)) if is.iter().map(gid).eq(was.iter().map(gid)) => {
+                let differ = is.iter().zip(was).filter(|(is, was)| is != was);
+                differ
+                    .map(|(d, _)| Topic::Download(d.gid.clone()))
+                    .collect()
+            }
+            _ => vec![Topic::List],
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -48,10 +71,15 @@ pub struct Poll {
     /// because graceful shutdown waits for in-flight responses and a stream
     /// would otherwise hold the process open until it is killed.
     closing: Arc<watch::Sender<bool>>,
+    topics: Topics<Topic>,
 }
 
+/// How long a page waits for a snapshot before it is drawn from what was last
+/// known. aria2 is in the same pod and answers in milliseconds.
+const FIRST_ANSWER: Duration = Duration::from_secs(1);
+
 impl Poll {
-    pub fn new() -> Self {
+    pub fn new(topics: Topics<Topic>) -> Self {
         let (tx, _) = watch::channel(Arc::new(Snapshot {
             downloads: None,
             at: None,
@@ -61,12 +89,25 @@ impl Poll {
             viewers: Arc::new(AtomicUsize::new(0)),
             woken: Arc::new(Notify::new()),
             closing: Arc::new(watch::channel(false).0),
+            topics,
         }
     }
 
-    /// Ends every stream, including ones opened after this call.
+    /// Makes `snapshot` the last, and tells the open pages of what differs from
+    /// the one before.
+    pub(crate) fn publish(&self, snapshot: Snapshot) {
+        let snapshot = Arc::new(snapshot);
+        let before = self.tx.send_replace(Arc::clone(&snapshot));
+        self.topics.changed(snapshot.since(&before));
+    }
+
+    /// Ends every open page's stream, and refuses those opened after this call.
     pub fn close(&self) {
         self.closing.send_replace(true);
+    }
+
+    pub fn is_closing(&self) -> bool {
+        *self.closing.borrow()
     }
 
     /// Every snapshot from now on, for a reader that is not a page: the
@@ -75,19 +116,28 @@ impl Poll {
         self.tx.subscribe()
     }
 
-    /// The last snapshot, if it is no older than `age`, an outage included.
-    /// While a page is open there is one at every tick, so only a page's first
-    /// drawing after a quiet spell has to ask aria2 itself.
-    pub fn latest(&self, age: Duration) -> Option<Arc<Snapshot>> {
-        let latest = self.last();
-        latest
-            .at
-            .is_some_and(|at| at.elapsed() <= age)
-            .then_some(latest)
+    /// A snapshot no older than `age`, an outage included. While a page is open
+    /// the last one is, so only a page's first drawing after a quiet spell
+    /// waits, for the poller to be woken and take one. If aria2 does not answer
+    /// in time it is the last, however old, since only the poller calls an
+    /// outage.
+    pub async fn latest(&self, age: Duration) -> Arc<Snapshot> {
+        let is_recent =
+            |snapshot: &Arc<Snapshot>| snapshot.at.is_some_and(|at| at.elapsed() <= age);
+        let last = self.last();
+        if is_recent(&last) {
+            return last;
+        }
+        let _waiting = self.viewer();
+        let mut snapshots = self.subscribe();
+        let recent = snapshots.wait_for(is_recent);
+        if tokio::time::timeout(FIRST_ANSWER, recent).await.is_err() {
+            tracing::warn!("page: aria2 did not answer, drawing what was last known");
+        }
+        self.last()
     }
 
-    /// The last snapshot, however old: what is known when aria2 does not
-    /// answer, and nothing if it never has or the poller calls it an outage.
+    /// The last snapshot, however old.
     pub fn last(&self) -> Arc<Snapshot> {
         self.tx.borrow().clone()
     }
@@ -98,36 +148,31 @@ impl Poll {
         self.viewers.load(Ordering::Relaxed) > 0
     }
 
-    /// An open page: the poller samples at the page's rate until it drops.
-    pub fn viewer(&self) -> Viewer {
+    /// Someone to sample for at the page's rate, until it drops.
+    fn viewer(&self) -> Viewer {
         self.viewers.fetch_add(1, Ordering::Relaxed);
         self.woken.notify_one();
         Viewer {
-            rx: self.tx.subscribe(),
-            closing: self.closing.subscribe(),
             viewers: Arc::clone(&self.viewers),
         }
     }
-}
 
-/// One open page. Dropping it decrements the viewer count.
-pub struct Viewer {
-    rx: watch::Receiver<Arc<Snapshot>>,
-    closing: watch::Receiver<bool>,
-    viewers: Arc<AtomicUsize>,
-}
-
-impl Viewer {
-    /// The next snapshot, or `None` once the process is shutting down.
-    pub async fn next(&mut self) -> Option<Arc<Snapshot>> {
-        tokio::select! {
-            changed = self.rx.changed() => {
-                changed.ok()?;
-                Some(self.rx.borrow_and_update().clone())
-            }
-            _ = self.closing.wait_for(|closing| *closing) => None,
-        }
+    /// What an open page holds: the poller samples at the page's rate until it
+    /// drops. It says nothing but that the service is closing, once, for the
+    /// page to be loaded and refused.
+    pub fn watching(&self) -> impl Stream<Item = ()> + Send + 'static {
+        let viewer = self.viewer();
+        let mut closing = self.closing.subscribe();
+        once(async move {
+            let _ = closing.wait_for(|closing| *closing).await;
+            drop(viewer);
+        })
     }
+}
+
+/// Someone waiting on the poller. Dropping it decrements the viewer count.
+struct Viewer {
+    viewers: Arc<AtomicUsize>,
 }
 
 impl Drop for Viewer {
@@ -175,7 +220,7 @@ pub fn spawn(state: AppState) {
                     Snapshot::new(None)
                 }
             };
-            state.poll.tx.send_replace(Arc::new(snapshot));
+            state.poll.publish(snapshot);
         }
     });
 }
@@ -184,26 +229,23 @@ pub fn spawn(state: AppState) {
 const OUTAGE_AFTER: u32 = 3;
 
 #[cfg(test)]
-impl Poll {
-    pub(crate) fn publish(&self, snapshot: Snapshot) {
-        self.tx.send_replace(Arc::new(snapshot));
-    }
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
+
+    fn poll() -> Poll {
+        Poll::new(Topics::default())
+    }
 
     /// The whole cost model: an open page is what makes this sample fast, and
     /// the last one closing is what lets it stop. A guard that leaked would
     /// leave a process polling ten times a second at nobody, forever.
     #[test]
     fn a_page_opening_and_closing_is_what_moves_the_rate() {
-        let poll = Poll::new();
+        let poll = poll();
         assert!(!poll.watched());
 
-        let one = poll.viewer();
-        let two = poll.viewer();
+        let one = poll.watching();
+        let two = poll.watching();
         assert!(poll.watched());
 
         drop(one);
@@ -212,14 +254,47 @@ mod tests {
         assert!(!poll.watched());
     }
 
-    /// Graceful shutdown waits for every response to finish, and a stream
-    /// never does on its own.
+    fn listing(downloads: &[(&str, u64)]) -> Snapshot {
+        let download = |(gid, bytes): &(&str, u64)| Download {
+            gid: gid.to_string(),
+            completed_length: *bytes,
+            ..Download::fixture()
+        };
+        Snapshot::new(Some(downloads.iter().map(download).collect()))
+    }
+
+    #[test]
+    fn a_snapshot_tells_of_what_differs_from_the_one_before() {
+        let before = listing(&[("a", 1), ("b", 1), ("c", 1)]);
+        let moved = listing(&[("a", 1), ("b", 2), ("c", 1)]);
+        assert_eq!(moved.since(&before), [Topic::Download("b".to_string())]);
+        assert_eq!(before.since(&before), []);
+        for listed in [
+            listing(&[("a", 1), ("b", 1)]),
+            listing(&[("a", 1), ("b", 1), ("c", 1), ("d", 1)]),
+            listing(&[("b", 1), ("a", 1), ("c", 1)]),
+            Snapshot::new(None),
+        ] {
+            assert_eq!(listed.since(&before), [Topic::List]);
+            assert_eq!(before.since(&listed), [Topic::List]);
+        }
+        assert_eq!(Snapshot::new(None).since(&Snapshot::new(None)), []);
+    }
+
+    /// A page that opens after a quiet spell is drawn from what the poller then
+    /// reads, and has it read at once.
     #[tokio::test]
-    async fn closing_ends_open_streams_and_ones_opened_afterwards() {
-        let poll = Poll::new();
-        let mut open = poll.viewer();
-        poll.close();
-        assert!(open.next().await.is_none());
-        assert!(poll.viewer().next().await.is_none());
+    async fn a_page_waits_for_the_poller_when_the_last_snapshot_is_old() {
+        let poll = poll();
+        let waiting = tokio::spawn({
+            let poll = poll.clone();
+            async move { poll.latest(Duration::from_secs(1)).await }
+        });
+        poll.woken.notified().await;
+        assert!(poll.watched());
+        poll.publish(listing(&[("a", 1)]));
+        let latest = waiting.await.unwrap();
+        assert_eq!(latest.downloads.as_ref().map(|d| d.len()), Some(1));
+        assert!(!poll.watched(), "it no longer waits");
     }
 }

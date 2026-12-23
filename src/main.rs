@@ -14,13 +14,12 @@ mod config;
 mod error;
 mod filter;
 mod library;
+mod live;
 mod notify;
 mod poll;
 mod resume;
 mod state;
 mod web;
-
-use std::sync::Arc;
 
 use crate::config::Config;
 use crate::state::AppState;
@@ -57,17 +56,7 @@ async fn main() -> anyhow::Result<()> {
         .build()?;
 
     let preexisting = state::Preexisting::load(config.state_dir.as_deref()).await;
-    let state = AppState {
-        aria2: aria2::Aria2::new(config.aria2_rpc_url.clone(), http.clone()),
-        config: Arc::new(config),
-        sessions: auth::session::Sessions::new(),
-        activity: activity::Activity::new(),
-        poll: poll::Poll::new(),
-        clearing: state::Clearing::default(),
-        adding: state::Adding::default(),
-        preexisting,
-        http,
-    };
+    let state = AppState::new(config, preexisting, http);
 
     // The poller before the watcher: the watcher reads its snapshots and would
     // otherwise sit on an empty channel until the first tick anyway. `resume`

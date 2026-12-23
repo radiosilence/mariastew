@@ -60,7 +60,7 @@ pub async fn remove(state: &AppState, who: &str, gid: &str) -> AppResult<Removed
         // it returns from, so this is the one place left that could strand a
         // row as permanently clearing.
         Err(e) => {
-            state.clearing.end(gid);
+            state.clearing.give_up(gid);
             Err(AppError::Internal(anyhow::anyhow!(
                 "clearing {gid} panicked: {e}"
             )))
@@ -121,10 +121,11 @@ async fn clear(state: &AppState, gid: &str, status: &Download) -> bool {
         // to explain: the one place a log goes before the cap takes it.
         state.activity.forget(gid);
         state.preexisting.forget(gid).await;
+        state.clearing.gone(gid);
     } else {
         tracing::warn!(gid = %gid, "aria2 still lists the download after removal");
         state.activity.record(gid, "aria2 would not let go of it");
+        state.clearing.give_up(gid);
     }
-    state.clearing.end(gid);
     gone
 }

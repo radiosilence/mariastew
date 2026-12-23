@@ -17,6 +17,10 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
+use askamastar::Topics;
+
+use crate::live::Topic;
+
 /// Lines kept per download — the whole add sequence plus room for the state
 /// changes of a long one. Older lines fall off the front.
 const MAX_ENTRIES: usize = 60;
@@ -41,6 +45,7 @@ pub struct Entry {
 #[derive(Clone, Default)]
 pub struct Activity {
     inner: Arc<Mutex<Inner>>,
+    topics: Topics<Topic>,
 }
 
 #[derive(Default)]
@@ -58,11 +63,21 @@ impl Inner {
     fn canonical<'a>(&'a self, gid: &'a str) -> &'a str {
         self.aliases.get(gid).map(String::as_str).unwrap_or(gid)
     }
+
+    /// Every download whose history is the log under `key`.
+    fn shown_by(&self, key: &str) -> Vec<Topic> {
+        let linked = self.aliases.iter().filter(|(_, target)| *target == key);
+        let gids = linked.map(|(gid, _)| gid.as_str()).chain([key]);
+        gids.map(|gid| Topic::Download(gid.to_string())).collect()
+    }
 }
 
 impl Activity {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(topics: Topics<Topic>) -> Self {
+        Self {
+            topics,
+            ..Self::default()
+        }
     }
 
     /// A poisoned lock is recovered from rather than propagated: this holds an
@@ -87,6 +102,7 @@ impl Activity {
             inner.order.push_back(key.clone());
         }
 
+        let shown_by = inner.shown_by(&key);
         let log = inner.logs.entry(key).or_default();
         if log.len() >= MAX_ENTRIES {
             log.pop_front();
@@ -95,6 +111,8 @@ impl Activity {
             at: SystemTime::now(),
             message,
         });
+        drop(inner);
+        self.topics.changed(shown_by);
     }
 
     /// Point `to` at `from`'s log, so that what was recorded while a magnet
@@ -106,6 +124,8 @@ impl Activity {
         let mut inner = self.lock();
         let key = inner.canonical(from).to_string();
         inner.aliases.insert(to.to_string(), key);
+        drop(inner);
+        self.topics.changed([Topic::Download(to.to_string())]);
     }
 
     pub fn entries(&self, gid: &str) -> Vec<Entry> {
@@ -118,7 +138,8 @@ impl Activity {
     }
 
     /// Drop a download's history along with the download. Only the explicit
-    /// remove calls this — everything else relies on the cap above.
+    /// remove calls this — everything else relies on the cap above. No page is
+    /// told, since the next snapshot takes the download itself off the list.
     pub fn forget(&self, gid: &str) {
         let mut inner = self.lock();
         let key = inner.canonical(gid).to_string();
@@ -144,7 +165,7 @@ mod tests {
 
     #[test]
     fn entries_come_back_in_the_order_they_were_recorded() {
-        let activity = Activity::new();
+        let activity = Activity::default();
         activity.record("a", "first");
         activity.record("a", "second");
         assert_eq!(messages(&activity, "a"), ["first", "second"]);
@@ -152,7 +173,7 @@ mod tests {
 
     #[test]
     fn an_unknown_gid_has_an_empty_log_rather_than_no_log() {
-        assert!(Activity::new().entries("nope").is_empty());
+        assert!(Activity::default().entries("nope").is_empty());
     }
 
     /// The whole reason [`Activity::link`] exists: everything worth reading
@@ -160,7 +181,7 @@ mod tests {
     /// away — is recorded before the gid that ends up on screen exists.
     #[test]
     fn a_linked_gid_reads_and_appends_to_the_log_of_the_gid_it_came_from() {
-        let activity = Activity::new();
+        let activity = Activity::default();
         activity.record("metadata", "waiting for the magnet to resolve");
         activity.link("metadata", "child");
 
@@ -180,7 +201,7 @@ mod tests {
 
     #[test]
     fn a_log_keeps_the_newest_entries_and_drops_the_oldest() {
-        let activity = Activity::new();
+        let activity = Activity::default();
         for i in 0..MAX_ENTRIES + 5 {
             activity.record("a", format!("line {i}"));
         }
@@ -197,7 +218,7 @@ mod tests {
     /// standing between a long-lived pod and unbounded growth.
     #[test]
     fn the_oldest_download_is_evicted_once_too_many_are_tracked() {
-        let activity = Activity::new();
+        let activity = Activity::default();
         for i in 0..MAX_LOGS + 1 {
             activity.record(&format!("gid{i}"), "added");
         }
@@ -211,7 +232,7 @@ mod tests {
 
     #[test]
     fn forgetting_a_download_forgets_it_under_every_gid_that_named_it() {
-        let activity = Activity::new();
+        let activity = Activity::default();
         activity.record("metadata", "added");
         activity.link("metadata", "child");
         activity.forget("child");

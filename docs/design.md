@@ -459,11 +459,10 @@ which is the failure worth having.
 
 aria2 has no notification for byte-level progress, so a moving bar means
 asking. Everything about how often it can be asked follows from asking exactly
-once (`src/poll.rs`): one task samples aria2 and renders what it finds, and
-every open page and the Telegram watcher read its snapshots through a
-`tokio::sync::watch`. Adding a viewer adds a drawing of the page, not an RPC, so
-the rate is a property of the process rather than of how many phones happen to
-have the page open.
+once (`src/poll.rs`): one task samples aria2, compares what it finds with what
+it found before, and tells the open pages of the downloads that differ. Adding a
+viewer adds a drawing of what moves, not an RPC, so the rate is a property of the
+process rather than of how many phones happen to have the page open.
 
 That is what makes it tunable at all: with one set of RPC calls and one
 render *per open stream*, a second tab would double the cost and once a second
@@ -474,13 +473,14 @@ many downloads are in the list. aria2 serialises the file list of every
 download it knows about on every call, and that is the part no amount of
 diffing removes.
 
-What reaches a page is what changed. Each open page is drawn again at a
-snapshot, at most four times a second, and compared with the drawing it was
-last sent, and only the elements with an `id` that differ go down the wire. It
-is compared with what that page was sent and not with the previous snapshot,
-because a client too slow to collect every tick skips some, and a row that
-changed in one it missed still has to arrive. A seeding torrent that shares
-nothing is bytes on the wire exactly once.
+What reaches a page is what changed. A download that differs is drawn again on
+each open page, at most four times a second, and compared with the drawing the
+page was last sent, and only the elements with an `id` that differ go down the
+wire: for one that moves, its bar and its file's. The comparison of snapshots
+decides what is drawn, and the comparison with what the page has decides what is
+sent, so a client too slow to collect every tick still receives a row that
+changed in one it missed. A seeding torrent that shares nothing is drawn once and
+sent once, however many others move.
 
 A page names the version it shows when it connects, so one that is up to date
 is sent nothing, and one that missed a change is sent the page.
@@ -508,8 +508,7 @@ bars keep moving meanwhile, from the rate they were last told.
 
 A deploy ends every connection and refuses new ones for a moment. The page
 tries again by itself, which nobody asked for and nobody needs to be told of, so
-the layout names the page's address in `data-reopen-url`: the kit's flash says
-nothing of a failure there.
+the kit's flash says nothing of a failure there.
 
 ## Seeding, and why cancel has two meanings
 

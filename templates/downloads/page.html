@@ -39,7 +39,7 @@
 {{
     kit::Sheet::new("add", "add a download")
         .close("cancel")
-        .action(kit::Button::primary("add").post(Add::at().to_string()).sends("add-form"))
-        .loads(AddSheet::at().to_string())
+        .action(kit::Button::primary("add").post(Add::at()).sends("add-form"))
+        .loads(AddSheet::at())
 }}
 {% endblock %}

@@ -141,7 +141,7 @@ pub fn error_code_meaning(code: u32) -> Option<&'static str> {
     })
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct File {
     /// 1-based, as `select-file` wants it.
     pub index: u32,
@@ -163,7 +163,7 @@ pub struct File {
 /// apart and what has to come off before anyone reads the name.
 const METADATA_PREFIX: &str = "[METADATA]";
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Download {
     pub gid: String,
     pub status: Status,

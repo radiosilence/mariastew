@@ -124,8 +124,7 @@ dependencies = [
 [[package]]
 name = "askamastar"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7cdcc80f9b18d6706d704c21df1ebbb2b0fb751690b795095f79b42dfdbcc762"
+source = "git+https://github.com/radiosilence/askamastar?rev=e81fb41#e81fb41c444d995b006ae60ad6e7866d782eb383"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -134,18 +133,21 @@ dependencies = [
  "foldhash",
  "form_urlencoded",
  "futures-util",
+ "getrandom 0.4.4",
+ "http-body",
  "memchr",
  "percent-encoding",
  "serde",
  "serde_html_form",
+ "smallvec",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
 name = "askamastar-macros"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "917c9df10b47d75c0c4b0154945286e17cedf90ad933d30185ecd533b4144c27"
+source = "git+https://github.com/radiosilence/askamastar?rev=e81fb41#e81fb41c444d995b006ae60ad6e7866d782eb383"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -896,9 +898,8 @@ dependencies = [
 
 [[package]]
 name = "koan-kit-web"
-version = "0.24.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ace2498fe3eda8bed58739d8f0e8675f0cd6cb9e589c2142ae0ee803eeb2ba61"
+version = "0.28.0"
+source = "git+https://github.com/radiosilence/koan?rev=062f6e2c7#062f6e2c7486a2a2a3c16d498698e380b4236ffb"
 dependencies = [
  "askama",
  "askama_datastar",
