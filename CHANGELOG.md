@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.1
+
+### Fixed
+
+- **A pressed link shows that its page is on its way.** It fades under the finger, and the ensō turns over it until the page has come. On a slow connection nothing showed that a press had been taken. Takes askamastar 0.3.2 and koan-kit-web 0.29.0.
+
+### Internal
+
+- **askamastar 0.3.1.** It keeps what somebody is typing in a form as another person's change of the same thing arrives. Nothing on this page is edited by two people at once, so nothing looks different.
+
 ## 0.12.0
 
 ### Changed
