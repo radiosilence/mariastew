@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.0
+
+### Changed
+
+- **A download that moves is all an open page works on.** Each download is loaded, drawn and sent by itself, where the page used to draw every one at each reading from aria2. What is sent for a change is about a sixteenth of what it was.
+- **Why an action failed is said where it was asked.** When aria2 will not cancel a download, the question stays open and says so, and the add sheet says beneath its title why it refused a link or a folder.
+
+### Fixed
+
+- **What is typed in the add sheet stays with it.** Text typed in one form could be posted for another after the page was drawn again.
+
 ## 0.11.0
 
 ### Changed
