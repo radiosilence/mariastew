@@ -1,0 +1,1 @@
+- **askamastar 0.3.1.** It keeps what somebody is typing in a form as another person's change of the same thing arrives. Nothing on this page is edited by two people at once, so nothing looks different.
