@@ -23,7 +23,7 @@ use futures_util::Stream;
 use futures_util::stream::once;
 use tokio::sync::{Notify, watch};
 
-use crate::aria2::Download;
+use crate::aria2::{Download, RPC_TIMEOUT};
 use crate::live::Topic;
 use crate::state::AppState;
 
@@ -71,9 +71,10 @@ pub struct Poll {
     topics: Topics<Topic>,
 }
 
-/// How long a page waits for a snapshot before it is drawn from what was last
-/// known. aria2 is in the same pod and answers in milliseconds.
-const FIRST_ANSWER: Duration = Duration::from_secs(1);
+/// How long a page waits for a newer snapshot before it is drawn from the last,
+/// and told of the newer once there is one. aria2 is in the same pod and
+/// answers in milliseconds.
+const NEWER_WITHIN: Duration = Duration::from_secs(1);
 
 impl Poll {
     pub fn new(topics: Topics<Topic>) -> Self {
@@ -105,9 +106,10 @@ impl Poll {
 
     /// A snapshot no older than `age`, an outage included. While a page is open
     /// the last one is, so only a page's first drawing after a quiet spell
-    /// waits, for the poller to be woken and take one. If aria2 does not answer
-    /// in time it is the last, however old, since only the poller calls an
-    /// outage.
+    /// waits, for the poller to be woken and take one. If none comes in time it
+    /// is the last, however old, since only the poller calls an outage. Before
+    /// the first there is nothing to draw, so that is waited for as long as aria2
+    /// may take to answer.
     pub async fn latest(&self, age: Duration) -> Arc<Snapshot> {
         let is_recent =
             |snapshot: &Arc<Snapshot>| snapshot.at.is_some_and(|at| at.elapsed() <= age);
@@ -118,8 +120,12 @@ impl Poll {
         let _waiting = self.viewer();
         let mut snapshots = self.subscribe();
         let recent = snapshots.wait_for(is_recent);
-        if tokio::time::timeout(FIRST_ANSWER, recent).await.is_err() {
-            tracing::warn!("page: aria2 did not answer, drawing what was last known");
+        let within = match last.at {
+            Some(_) => NEWER_WITHIN,
+            None => RPC_TIMEOUT,
+        };
+        if tokio::time::timeout(within, recent).await.is_err() {
+            tracing::warn!("page: no new answer of aria2's in time, drawing what was last known");
         }
         self.last()
     }
@@ -281,5 +287,23 @@ mod tests {
         let latest = waiting.await.unwrap();
         assert_eq!(latest.downloads.as_ref().map(|d| d.len()), Some(1));
         assert!(!poll.watched(), "it no longer waits");
+    }
+
+    /// Before there is one, a page would say that aria2 is unreachable, which
+    /// nobody has found.
+    #[tokio::test(start_paused = true)]
+    async fn the_first_snapshot_is_waited_for_longer_than_a_newer_one() {
+        let poll = poll();
+        let slow = async {
+            tokio::time::sleep(NEWER_WITHIN * 3).await;
+            poll.publish(listing(&[("a", 1)]));
+        };
+        let (latest, ()) = tokio::join!(poll.latest(Duration::from_secs(1)), slow);
+        assert!(latest.downloads.is_some());
+
+        let began = tokio::time::Instant::now();
+        let latest = poll.latest(Duration::ZERO).await;
+        assert_eq!(began.elapsed().as_secs(), NEWER_WITHIN.as_secs());
+        assert!(latest.downloads.is_some());
     }
 }

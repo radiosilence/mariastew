@@ -68,6 +68,7 @@
     }}
   </div>
   {#- The chosen folder is the person's, as what they type is. A field of type hidden says what a form is for, and one
-      that changes has the form put back as the server wrote it, the magnets typed in it included. #}
-  <input name="dir" value="{{ path }}" hidden>
+      that changes has the form put back as the server wrote it, the magnets typed in it included. An input would drop
+      the line breaks that a folder's name may have. #}
+  <textarea name="dir" hidden>{{ path }}</textarea>
 </div>

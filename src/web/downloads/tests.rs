@@ -29,11 +29,13 @@ fn signed_in(session: &str) -> axum::http::Request<axum::body::Body> {
 }
 
 async fn page_stream(state: &AppState) -> (String, axum::body::BodyDataStream) {
+    page_stream_for(state, Duration::from_secs(60)).await
+}
+
+/// The same, signed in for `ttl`.
+async fn page_stream_for(state: &AppState, ttl: Duration) -> (String, axum::body::BodyDataStream) {
     use tower::ServiceExt as _;
-    let session = state
-        .sessions
-        .create("tester", Duration::from_secs(60))
-        .await;
+    let session = state.sessions.create("tester", ttl).await;
     let response = crate::web::router(state.clone())
         .oneshot(signed_in(&session))
         .await
@@ -165,7 +167,8 @@ async fn one_failed_answer_leaves_the_list_as_it_was_last_known() {
     let state = AppState::fixture(String::new());
     let known = Snapshot::new(Some(vec![moving()]));
     state.poll.publish(known);
-    tokio::time::sleep(FRESH + Duration::from_millis(50)).await;
+    let stale = state.config.poll_interval + FRESH;
+    tokio::time::sleep(stale + Duration::from_millis(50)).await;
     let (_, mut stream) = page_stream(&state).await;
     let sent = said(&mut stream).await.unwrap();
     assert!(sent.contains("dl-abc"), "{sent}");
@@ -180,6 +183,17 @@ async fn signing_out_elsewhere_ends_the_stream() {
     assert!(said(&mut stream).await.is_some());
     state.sessions.delete(&session).await;
     state.poll.publish(Snapshot::new(Some(vec![moving()])));
+    assert!(said(&mut stream).await.is_none());
+}
+
+/// Nobody tells of a session that lapses, and the page is not to be sent
+/// anything after it.
+#[tokio::test]
+async fn a_session_that_lapses_ends_the_stream() {
+    let state = AppState::fixture(String::new());
+    state.poll.publish(Snapshot::new(Some(Vec::new())));
+    let (_, mut stream) = page_stream_for(&state, Duration::from_millis(700)).await;
+    assert!(said(&mut stream).await.is_some());
     assert!(said(&mut stream).await.is_none());
 }
 

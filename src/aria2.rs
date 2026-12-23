@@ -32,7 +32,7 @@ use wire::{KEYS, MulticallResult, RawDownload, RpcResponse};
 /// lookup over a loopback socket in the same pod; anything near this ceiling is
 /// a sidecar that has stopped answering, which is worth saying rather than
 /// waiting out.
-const RPC_TIMEOUT: Duration = Duration::from_secs(10);
+pub const RPC_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How many waiting downloads are listed: all of them in practice, since
 /// `resume` has to see every paused add.

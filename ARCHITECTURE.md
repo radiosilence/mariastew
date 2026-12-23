@@ -108,19 +108,20 @@ sent without the panel and the list of files around it. When the list changes
 the page is loaded, and every download is drawn from the snapshot it read.
 
 Neither asks aria2 for anything. The page's `load` draws the poller's last
-snapshot; when that is over a second old, as it is for the first page after a
-quiet spell, it wakes the poller and waits for one. If aria2 does not answer
-then, the page is drawn from the last snapshot, since only the poller calls an
-outage. An open page holds `Poll::watching`, which keeps the poller at the
-page's rate and tells of nothing.
+snapshot; when that is over a second overdue, as it is for the first page after
+a quiet spell, it wakes the poller and waits a second for one. If none comes the
+page is drawn from the last, since only the poller calls an outage. The first
+since the service started is waited for as long as aria2 may take to answer,
+there being no other to draw. An open page holds `Poll::watching`, which keeps
+the poller at the page's rate and tells of nothing.
 
 The session is checked where the page is: by the session layer at each
 connection, about once a minute, and by the page's `load`. The page follows its
-session, so signing out elsewhere has it loaded and refused at once, which ends
-the updates of every part of it and sends the browser to sign-in. A download's
-own `load` does not look the session up. It runs up to four times a second for
-each download that moves, and could only find what the page has been told of
-already.
+session, so signing out elsewhere, or the session's own end, has it loaded and
+refused at once, which ends the updates of every part of it and sends the
+browser to sign-in. A download's own `load` does not look the session up. It
+runs up to four times a second for each download that moves, and could only find
+what the page has been told of already.
 
 A part must be the same markup when drawn twice from one state, or it would be
 sent at every change to its download. The kit names each control's busy signal by

@@ -26,5 +26,7 @@ futures-util = { version = "0.3", default-features = false }
 mimalloc = "0.1.52"
 
 [dev-dependencies]
+# A clock that a test moves, for what waits by the second.
+tokio = { version = "1", features = ["test-util"] }
 # `oneshot`, to drive the router in a test without binding a port.
 tower = { version = "0.5", features = ["util"] }

@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use askamastar::{Changes, Live, Page, Part as _, get, view};
 use axum::extract::State;
+use futures_util::stream::once;
 use koan_kit_web as kit;
 
 use crate::aria2;
@@ -28,8 +29,8 @@ mod tests;
 use add::{Add, AddSheet};
 use download::Download;
 
-/// How old a snapshot may be for the page to be drawn from it: several ticks at
-/// the page's rate.
+/// How old a snapshot may be for the page to be drawn from it, beyond the time
+/// from one to the next.
 const FRESH: Duration = Duration::from_secs(1);
 
 /// The page's address.
@@ -79,18 +80,21 @@ impl Page for Downloads {
         &self,
         (State(state), CurrentSession(session)): &Self::Cx,
     ) -> axum::response::Result<DownloadsView> {
-        // The page follows its session, so one signed out elsewhere is refused
-        // here at once, and its stream ends with every part of it.
+        // The page follows its session, so one that is signed out elsewhere or
+        // lapses is refused here at once, and its stream ends with every part of
+        // it.
         if state.sessions.get(&session.id).await.is_none() {
             return Err(AppError::Unauthorized.into());
         }
-        let known = state.poll.latest(FRESH).await;
+        let known = state.poll.latest(state.config.poll_interval + FRESH).await;
         let downloads = known.downloads.as_deref().map(Vec::as_slice);
         Ok(DownloadsView::of(state, downloads))
     }
 
     fn changes(&self, (State(state), CurrentSession(session)): &Self::Cx) -> Changes {
         let topics = [Topic::List, Topic::Session(session.id.clone())];
-        state.topics.follow(topics).or(state.poll.watching())
+        let lapse = once(tokio::time::sleep_until(session.expires.into()));
+        let changes = state.topics.follow(topics).or(lapse);
+        changes.or(state.poll.watching())
     }
 }

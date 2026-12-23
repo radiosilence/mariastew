@@ -252,7 +252,7 @@ mod tests {
             .find(|tag| tag.contains(r#"name="dir""#))
             .expect("the folder is submitted");
         assert!(
-            dir.contains(&format!(r#"value="/mnt/kontent/movies/{tail}""#)),
+            dir.ends_with(&format!(">/mnt/kontent/movies/{tail}")),
             "{dir}"
         );
     }
