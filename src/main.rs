@@ -21,6 +21,9 @@ mod resume;
 mod state;
 mod web;
 
+use askamastar::RouterExt as _;
+use futures_util::FutureExt as _;
+
 use crate::config::Config;
 use crate::state::AppState;
 
@@ -70,8 +73,9 @@ async fn main() -> anyhow::Result<()> {
     let term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
     tracing::info!(%bind_addr, "listening");
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown(term, state.poll.clone()))
+    let stopping = asked_to_stop(term).shared();
+    axum::serve(listener, app.open_until(stopping.clone()))
+        .with_graceful_shutdown(stopping)
         .await?;
 
     // A removal runs detached from its request, and one cut off between
@@ -90,16 +94,15 @@ const CLEARING_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// SIGTERM is what Kubernetes sends, and as PID 1 in the container the process
 /// has no default handler for it; Ctrl-C is for a terminal. In-flight
-/// requests are finished and every stream is aborted, since a stream never
-/// finishes on its own and an aborted one is retried within a second, against
-/// the new pod.
-async fn shutdown(mut term: tokio::signal::unix::Signal, poll: poll::Poll) {
+/// requests are finished and the streams of open pages are ended, since a
+/// stream never finishes on its own; the browser opens it again within a
+/// second, against the new pod.
+async fn asked_to_stop(mut term: tokio::signal::unix::Signal) {
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
         _ = term.recv() => {}
     }
     tracing::info!("shutting down");
-    poll.close();
 }
 
 /// musl's allocator, which the static Linux builds otherwise use, is slow and

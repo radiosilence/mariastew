@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use askamastar::{Changes, Live, Page, Part as _, get, view};
 use axum::extract::State;
-use axum::http::StatusCode;
 use koan_kit_web as kit;
 
 use crate::aria2;
@@ -80,9 +79,6 @@ impl Page for Downloads {
         &self,
         (State(state), CurrentSession(session)): &Self::Cx,
     ) -> axum::response::Result<DownloadsView> {
-        if state.poll.is_closing() {
-            return Err(StatusCode::SERVICE_UNAVAILABLE.into());
-        }
         // The page follows its session, so one signed out elsewhere is refused
         // here at once, and its stream ends with every part of it.
         if state.sessions.get(&session.id).await.is_none() {
@@ -93,8 +89,8 @@ impl Page for Downloads {
         Ok(DownloadsView::of(state, downloads))
     }
 
-    fn changes(&self, (State(state), CurrentSession(session)): &Self::Cx) -> Option<Changes> {
+    fn changes(&self, (State(state), CurrentSession(session)): &Self::Cx) -> Changes {
         let topics = [Topic::List, Topic::Session(session.id.clone())];
-        Some(state.topics.follow(topics).or(state.poll.watching()))
+        state.topics.follow(topics).or(state.poll.watching())
     }
 }

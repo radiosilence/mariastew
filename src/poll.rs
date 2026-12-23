@@ -13,6 +13,7 @@
 //! differ (`live`), so one that is paused or done costs a page nothing while
 //! another moves.
 
+use std::future::pending;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -67,10 +68,6 @@ pub struct Poll {
     viewers: Arc<AtomicUsize>,
     /// Wakes idle poller when a viewer connects.
     woken: Arc<Notify>,
-    /// Set once the process is shutting down. Every open stream ends on it,
-    /// because graceful shutdown waits for in-flight responses and a stream
-    /// would otherwise hold the process open until it is killed.
-    closing: Arc<watch::Sender<bool>>,
     topics: Topics<Topic>,
 }
 
@@ -88,7 +85,6 @@ impl Poll {
             tx: Arc::new(tx),
             viewers: Arc::new(AtomicUsize::new(0)),
             woken: Arc::new(Notify::new()),
-            closing: Arc::new(watch::channel(false).0),
             topics,
         }
     }
@@ -99,15 +95,6 @@ impl Poll {
         let snapshot = Arc::new(snapshot);
         let before = self.tx.send_replace(Arc::clone(&snapshot));
         self.topics.changed(snapshot.since(&before));
-    }
-
-    /// Ends every open page's stream, and refuses those opened after this call.
-    pub fn close(&self) {
-        self.closing.send_replace(true);
-    }
-
-    pub fn is_closing(&self) -> bool {
-        *self.closing.borrow()
     }
 
     /// Every snapshot from now on, for a reader that is not a page: the
@@ -158,14 +145,12 @@ impl Poll {
     }
 
     /// What an open page holds: the poller samples at the page's rate until it
-    /// drops. It says nothing but that the service is closing, once, for the
-    /// page to be loaded and refused.
+    /// drops. It says nothing itself.
     pub fn watching(&self) -> impl Stream<Item = ()> + Send + 'static {
         let viewer = self.viewer();
-        let mut closing = self.closing.subscribe();
         once(async move {
-            let _ = closing.wait_for(|closing| *closing).await;
-            drop(viewer);
+            let _viewer = viewer;
+            pending().await
         })
     }
 }

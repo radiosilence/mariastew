@@ -172,18 +172,6 @@ async fn one_failed_answer_leaves_the_list_as_it_was_last_known() {
     assert!(!sent.contains("service is unreachable"), "{sent}");
 }
 
-/// Graceful shutdown waits for every response to finish, and a stream
-/// never does by itself.
-#[tokio::test]
-async fn shutting_down_ends_the_stream() {
-    let state = AppState::fixture(String::new());
-    state.poll.publish(Snapshot::new(Some(Vec::new())));
-    let (_, mut stream) = page_stream(&state).await;
-    assert!(said(&mut stream).await.is_some());
-    state.poll.close();
-    assert!(said(&mut stream).await.is_none());
-}
-
 #[tokio::test]
 async fn signing_out_elsewhere_ends_the_stream() {
     let state = AppState::fixture(String::new());

@@ -112,7 +112,7 @@ snapshot; when that is over a second old, as it is for the first page after a
 quiet spell, it wakes the poller and waits for one. If aria2 does not answer
 then, the page is drawn from the last snapshot, since only the poller calls an
 outage. An open page holds `Poll::watching`, which keeps the poller at the
-page's rate and tells of nothing but the service stopping.
+page's rate and tells of nothing.
 
 The session is checked where the page is: by the session layer at each
 connection, about once a minute, and by the page's `load`. The page follows its

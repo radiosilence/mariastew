@@ -124,7 +124,7 @@ dependencies = [
 [[package]]
 name = "askamastar"
 version = "0.2.1"
-source = "git+https://github.com/radiosilence/askamastar?rev=e81fb41#e81fb41c444d995b006ae60ad6e7866d782eb383"
+source = "git+https://github.com/radiosilence/askamastar?rev=7ac8552#7ac8552e9366bc15d732e7e691b8a3196f5bc8be"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -147,7 +147,7 @@ dependencies = [
 [[package]]
 name = "askamastar-macros"
 version = "0.2.1"
-source = "git+https://github.com/radiosilence/askamastar?rev=e81fb41#e81fb41c444d995b006ae60ad6e7866d782eb383"
+source = "git+https://github.com/radiosilence/askamastar?rev=7ac8552#7ac8552e9366bc15d732e7e691b8a3196f5bc8be"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -899,7 +899,7 @@ dependencies = [
 [[package]]
 name = "koan-kit-web"
 version = "0.28.0"
-source = "git+https://github.com/radiosilence/koan?rev=bd17e5833#bd17e58332c33088351dc1d88f0b609bad1ea02b"
+source = "git+https://github.com/radiosilence/koan?rev=55655a32c#55655a32cc84f4fdc5d01f4953e379f8c0df8d7e"
 dependencies = [
  "askama",
  "askama_datastar",
