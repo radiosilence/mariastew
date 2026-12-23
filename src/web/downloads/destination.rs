@@ -243,17 +243,13 @@ mod tests {
             &[],
         );
         assert!(html.contains(&format!(">movies/{tail}<")), "{html}");
+        let submitted =
+            format!(r#"<textarea name="dir" hidden>/mnt/kontent/movies/{tail}</textarea>"#);
+        assert!(html.contains(&submitted), "{html}");
+        let shown = html.replace(&submitted, "");
         assert!(
-            !html.contains(&format!(">/mnt/kontent/movies/{tail}")),
-            "{html}"
-        );
-        let dir = html
-            .split('<')
-            .find(|tag| tag.contains(r#"name="dir""#))
-            .expect("the folder is submitted");
-        assert!(
-            dir.ends_with(&format!(">/mnt/kontent/movies/{tail}")),
-            "{dir}"
+            !shown.contains(&format!(">/mnt/kontent/movies/{tail}")),
+            "{shown}"
         );
     }
 
