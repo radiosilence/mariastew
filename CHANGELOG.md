@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.2
+
+### Fixed
+
+- **A press that nothing answers says so, and is sent once.** Where the connection failed as a download was added, or as one was paused, resumed or cancelled, the page said nothing: the add stopped turning with the sheet as it was, and a button was sent again and again. The first failure is said at once now, in the sheet if that is where it was pressed. Takes askamastar 0.3.3 and koan-kit-web 0.29.1.
+
 ## 0.12.1
 
 ### Fixed
