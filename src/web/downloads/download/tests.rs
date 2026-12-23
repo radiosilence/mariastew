@@ -1,6 +1,7 @@
+use askamastar::View as _;
+
 use super::*;
 use crate::aria2::File as Aria2File;
-use crate::web::Draw as _;
 
 /// A torrent halfway through, which most of these draw and vary one field
 /// of. Built through `Download::new` so a test cannot pin a combination
@@ -33,8 +34,7 @@ fn draw(d: &aria2::Download) -> String {
 fn draw_with(d: &aria2::Download, log: Vec<Entry>, clearing: bool) -> String {
     Download::new(d, log, clearing, Duration::from_millis(100))
         .draw()
-        .as_str()
-        .to_string()
+        .unwrap()
 }
 
 fn file(index: u32, path: &str, length: u64, completed_length: u64, selected: bool) -> Aria2File {
@@ -100,7 +100,7 @@ fn a_row_shows_the_rate_and_the_time_left() {
 fn an_idle_row_shows_neither_and_keeps_the_dash_in_the_readings() {
     let row = Download::new(&finished(), Vec::new(), false, Duration::from_millis(100));
     assert_eq!(row.rate, 0, "an idle row would move");
-    let html = row.draw().as_str().to_string();
+    let html = row.draw().unwrap();
     assert!(
         !in_the_open(&html).contains("B/s"),
         "an idle row still shows a rate: {html}"
@@ -145,7 +145,7 @@ fn a_resolving_magnet_waits_and_says_what_it_is_fetching() {
     };
     let row = Download::new(&d, Vec::new(), false, Duration::from_millis(100));
     assert_eq!((row.total, row.rate), (0, 12_288));
-    let html = row.draw().as_str().to_string();
+    let html = row.draw().unwrap();
     assert!(in_the_open(&html).contains("12.0 KB/s"), "{html}");
     assert!(
         !in_the_open(&html).contains("33.2 KB"),

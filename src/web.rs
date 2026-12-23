@@ -15,13 +15,10 @@
 //! a route reaching it from outside the layer would be full control of the
 //! queue and write access to the media tree.
 
-use askama::Template;
-use askama_datastar::{Csp, Html, SecurityHeaders};
+use askama_datastar::{Csp, SecurityHeaders};
 use askamastar::RouterExt as _;
 use axum::Router;
-use axum::response::Response;
 use axum::routing::get;
-use koan_kit_web as kit;
 
 use crate::state::AppState;
 
@@ -74,26 +71,6 @@ pub fn router(state: AppState) -> Router {
 /// is a constant and the escaping guard (`web::escaping`) checks every answer.
 fn csp() -> Csp {
     Csp::new().datastar()
-}
-
-/// A view rendered as markup, which another template embeds as it is:
-/// everything in it was escaped as the view was rendered. A view that fails to
-/// render is logged and drawn as nothing.
-trait Draw: Template + Sized {
-    fn draw(&self) -> Html {
-        Html::render(self).unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "could not render a view");
-            Html::new()
-        })
-    }
-}
-
-impl<T: Template> Draw for T {}
-
-/// An error, as the flash over the page.
-fn failed(message: impl std::fmt::Display) -> Response {
-    let flash = kit::Flash::bad(message.to_string());
-    askama_datastar::events([flash.patch().into()])
 }
 
 #[cfg(test)]

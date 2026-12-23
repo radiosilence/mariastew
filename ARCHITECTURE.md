@@ -54,7 +54,7 @@ routes, pages and their live updates are [askamastar](https://github.com/radiosi
 over the glue in [askama_datastar](https://github.com/radiosilence/askama-datastar).
 
 ```
-src/web.rs                                 the route table, Draw, and answer helpers
+src/web.rs                                 the route table
 src/web/assets.rs                          the embedded files and their fingerprinted URLs
 src/web/layout.rs                          what the shared document needs of a view
 src/web/downloads.rs                       the Downloads page: the list
@@ -144,21 +144,22 @@ An action changes something and draws none of the page:
   that cancelling an unfinished download asks closes when it is answered.
 - **Add**: the sheet is a `kit::Sheet::loads`, which reads its body
   afresh each time it opens, so an abandoned attempt leaves nothing behind. A
-  batch that went in whole answers `kit::Sheet::dismiss`, which closes it; the
-  new rows appear behind it. A refusal answers with the regions it
-  changed: `#add-error` saying why, and `#magnets` holding only the magnets
+  batch that went in whole redirects to the page, which closes the sheet; the
+  new rows appear behind it. A refusal is an error status with why, which the
+  sheet says beneath its head, and what was typed stays. A batch partly taken
+  answers with `kit::Sheet::error` and with `#magnets` holding only the magnets
   that did not go in.
-- **Browse, make a folder**: the picker is in the kept sheet, so each answers with
-  `#destination` as it now stands, or `#add-error` on a refusal. A flash would
-  sit under the open sheet.
+- **Browse, make a folder**: the picker is in the kept sheet, which no update of
+  the page reaches, so each answers with `#destination` as it now stands, or
+  with why not, which the sheet says. Browsing is a read, whose error status
+  carries no words to the page, so it answers with `kit::Sheet::error`.
 
 ### Templates and markup
 
-Every view is a struct with a file under `templates/`, the page's under
-`#[askamastar::view]` and the rest deriving `Template`;
-there are no inline template sources. A view embeds another as
-`askama_datastar::Html` (rendered with `Draw::draw`), which askama writes as
-markup, and escapes every other value. Nothing builds markup with `format!`,
+Every view is a struct with a file under `templates/`, declared by
+`#[askamastar::view]`; there are no inline template sources. A view embeds
+another by holding it, and askama writes it as markup and escapes every other
+value. Nothing builds markup with `format!`,
 nothing calls `Html::trusted`, and no template uses `|safe`. A wrapper is a kit
 component with a slot (`{% filter kit::wrap(…) %}`).
 
@@ -182,13 +183,14 @@ drawings of the same thing, has what is around it sent instead:
 | Layout | `main`, and `kept`, which a redraw leaves alone |
 | Downloads | `downloads` |
 | A download | `dl-<gid>`; its bar `moved-<gid>` and each file's `file-<gid>-<index>`, which are sent alone as they move; and `details-<gid>`, `files-<gid>` and `log-<gid>`, whose ids are what make the kit's `Disclosure` keep a panel open across a morph |
-| The add sheet | `magnets`, `add-error`, `destination` |
+| The add sheet | `magnets`, `destination` |
 
 Two more ids are named by something outside them rather than patched: the
 sheet's `add`, which the header's button opens through `commandfor`, and the
 forms `add-form` and `mkdir-form`, which the footer's add button and the
 picker's folder controls belong to (`kit::Button::sends`, an input's `form=`).
-The kit's own (`kit-confirm`, `flash`) are the kit's.
+The kit's own (`kit-confirm`, `flash`, and `add-error`, where the sheet says why
+something failed) are the kit's.
 
 ### The kit
 

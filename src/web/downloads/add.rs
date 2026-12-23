@@ -2,95 +2,59 @@
 //!
 //! The sheet (`kit::Sheet::loads`, drawn by the page) reads its body from
 //! [`AddSheet`] each time it opens, so every attempt starts fresh however the
-//! last one was abandoned. Adding answers with as little as it can. A batch
-//! that went in whole closes the sheet (`kit::Sheet::dismiss`), and the page's
-//! stream draws the new rows behind it, which is the confirmation. A batch refused or
-//! partly taken answers with the sheet's two regions it changed: `#add-error`
-//! saying why, and `#magnets` holding only the magnets that did not go in, so
-//! pressing add again sends only those.
+//! last one was abandoned. A batch that went in whole leads back to the page,
+//! which closes the sheet, and the new rows behind it are the confirmation. One
+//! that is refused answers with why, which the sheet says beneath its head, and
+//! what was typed stays. One partly taken says so as well, and leaves in
+//! `#magnets` only what did not go in, so pressing add again sends only that.
 
-use askama::Template;
 use askama_datastar::Html;
-use askamastar::{get, post};
+use askamastar::{Address as _, get, post, view};
 use axum::extract::State;
-use axum::response::Response;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse as _, Response};
 use koan_kit_web as kit;
 
+use super::Downloads;
 use super::destination::{Destination, Mkdir};
 use crate::add::{self, Refused};
 use crate::auth::extract::CurrentSession;
+use crate::error::AppResult;
 use crate::state::AppState;
-use crate::web::Draw;
 
 /// The sheet's body, which `#add` reads as it opens.
-#[derive(Template)]
-#[template(path = "downloads/add.html")]
-pub(in crate::web) struct Body {
-    magnets: Html,
-    error: Html,
-    destination: Html,
-}
-
-impl Body {
-    fn of(state: &AppState) -> Self {
-        Self {
-            magnets: Magnets::blank().draw(),
-            error: Error::none().draw(),
-            destination: Destination::roots(state).draw(),
-        }
-    }
+#[view("downloads/add.html")]
+struct Body {
+    magnets: Magnets,
+    destination: Destination,
 }
 
 /// The magnet rows, `#magnets`, a `kit::RepeatField`: one row per magnet, or
 /// one blank row for none.
-#[derive(Template)]
-#[template(path = "downloads/add/magnets.html")]
-pub(in crate::web) struct Magnets {
+#[view("downloads/add/magnets.html")]
+#[derive(Default)]
+struct Magnets {
     magnets: Vec<String>,
-}
-
-impl Magnets {
-    fn blank() -> Self {
-        Self {
-            magnets: Vec::new(),
-        }
-    }
-}
-
-/// Why the last press added nothing, or not everything: `#add-error`, inside
-/// the sheet, since a flash would sit under the dimmed page.
-#[derive(Template)]
-#[template(path = "downloads/add/error.html")]
-pub(in crate::web) struct Error {
-    message: Option<String>,
-}
-
-impl Error {
-    fn none() -> Self {
-        Self { message: None }
-    }
-
-    pub(in crate::web) fn of(message: impl Into<String>) -> Self {
-        Self {
-            message: Some(message.into()),
-        }
-    }
 }
 
 /// Where the sheet reads its body.
 #[get("/add")]
 pub(in crate::web) struct AddSheet {}
 
-/// The sheet's body as a fresh sheet has it: one blank row, no error, the
-/// destinations at the top.
+/// The sheet's body as a fresh sheet has it: one blank row, the destinations at
+/// the top.
 pub(in crate::web) async fn fresh(
     State(state): State<AppState>,
     AddSheet {}: AddSheet,
-) -> Response {
-    match kit::Markup::render(&Body::of(&state)) {
-        Ok(body) => askama_datastar::events([kit::Sheet::fill("add", body).into()]),
-        Err(e) => crate::web::failed(e),
-    }
+) -> AppResult<Response> {
+    let body = Body {
+        magnets: Magnets::default(),
+        destination: Destination::roots(&state),
+    };
+    let body = kit::Markup::render(&body).map_err(anyhow::Error::from)?;
+    Ok(askama_datastar::events([
+        kit::Sheet::fill("add", body).into()
+    ]))
 }
 
 /// One `magnet` per row.
@@ -140,9 +104,11 @@ pub(in crate::web) async fn add(
     State(state): State<AppState>,
     CurrentSession(session): CurrentSession,
     form: Add,
-) -> Response {
-    let refuse =
-        |message: &str| askama_datastar::events([Error::of(message).draw().patch().into()]);
+) -> AppResult<Response> {
+    let refuse = |words: &str| {
+        let words = words.to_string();
+        Ok((StatusCode::UNPROCESSABLE_ENTITY, words).into_response())
+    };
     // Blank rows are rows someone added and never filled, not mistakes.
     let rows: Vec<(usize, &str)> = form
         .magnet
@@ -176,15 +142,13 @@ pub(in crate::web) async fn add(
     }
 
     if refused.is_empty() {
-        return askama_datastar::events([kit::Sheet::dismiss("add").into()]);
+        return Ok(Downloads::at().redirect().into_response());
     }
-    askama_datastar::events([
-        Error::of(refused_message(rows.len(), &refused))
-            .draw()
-            .patch()
-            .into(),
-        Magnets { magnets: left }.draw().patch().into(),
-    ])
+    let left = Html::render(&Magnets { magnets: left }).map_err(anyhow::Error::from)?;
+    Ok(askama_datastar::events([
+        kit::Sheet::error("add", refused_message(rows.len(), &refused)).into(),
+        left.patch().into(),
+    ]))
 }
 
 #[cfg(test)]
@@ -201,16 +165,18 @@ mod tests {
         }
     }
 
-    async fn answer(state: AppState, magnets: &[&str]) -> String {
+    async fn answer(state: AppState, magnets: &[&str]) -> (StatusCode, String) {
         let form = Add {
             magnet: magnets.iter().map(|m| m.to_string()).collect(),
             dir: "/mnt/kontent/movies".to_string(),
         };
         let response = add(State(state), CurrentSession(session()), form).await;
+        let response = response.unwrap();
+        let status = response.status();
         let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
             .await
             .unwrap();
-        String::from_utf8(body.to_vec()).unwrap()
+        (status, String::from_utf8(body.to_vec()).unwrap())
     }
 
     /// A batch is checked whole before anything is added: a row that is not a
@@ -224,7 +190,7 @@ mod tests {
         )
         .await;
         let calls = mock.calls.clone();
-        let answer = answer(
+        let (status, answer) = answer(
             state(mock.url),
             &[
                 "magnet:?xt=urn:btih:abc",
@@ -233,8 +199,8 @@ mod tests {
             ],
         )
         .await;
-        assert!(answer.contains("Link 3 is not a magnet link."), "{answer}");
-        assert!(answer.contains("add-error"), "{answer}");
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(answer, "Link 3 is not a magnet link.");
         assert!(calls.lock().unwrap().is_empty(), "aria2 was asked anyway");
     }
 
@@ -247,11 +213,12 @@ mod tests {
             MetadataOutcome::NeverResolves,
         )
         .await;
-        let answer = answer(
+        let (_, answer) = answer(
             state(mock.url),
             &["magnet:?xt=urn:btih:abc", "magnet:?xt=urn:btih:def"],
         )
         .await;
+        assert!(answer.contains("id=\"add-error\""), "{answer}");
         assert!(
             answer.contains("Added 0 of 2; 2 are already in the list."),
             "{answer}"
@@ -260,19 +227,16 @@ mod tests {
         assert!(answer.contains("btih:def"), "{answer}");
     }
 
-    /// A batch that went in whole closes the sheet and sends nothing else: the
-    /// stream draws the new rows.
+    /// Which is what closes the sheet. The page draws the new rows by itself.
     #[tokio::test]
-    async fn a_batch_that_went_in_whole_closes_the_sheet() {
+    async fn a_batch_that_went_in_whole_leads_back_to_the_page() {
         let mock = mock_server(
             serde_json::json!({"result": "metadata-gid"}),
             MetadataOutcome::NeverResolves,
         )
         .await;
-        let answer = answer(state(mock.url), &["magnet:?xt=urn:btih:abc"]).await;
-        assert!(answer.contains("#add > section"), "{answer}");
-        assert!(answer.contains("el.closest('dialog').close()"), "{answer}");
-        assert!(!answer.contains("add-error"), "{answer}");
+        let (status, answer) = answer(state(mock.url), &["magnet:?xt=urn:btih:abc"]).await;
+        assert_eq!((status, &answer[..]), (StatusCode::SEE_OTHER, ""));
     }
 
     #[test]
