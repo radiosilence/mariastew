@@ -11,13 +11,13 @@ use crate::state::AppState;
 use crate::web::failed;
 
 #[post("/downloads/{gid}/pause")]
-pub(super) struct Pause {
+pub(in crate::web) struct Pause {
     gid: String,
 }
 
 /// Pause a download. The page's stream shows the change, so the answer is
 /// empty.
-pub(super) async fn pause(State(state): State<AppState>, Pause { gid }: Pause) -> Response {
+pub(in crate::web) async fn pause(State(state): State<AppState>, Pause { gid }: Pause) -> Response {
     match state.aria2.pause(&gid).await {
         Ok(()) => {
             state.activity.record(&gid, "paused");
@@ -31,13 +31,16 @@ pub(super) async fn pause(State(state): State<AppState>, Pause { gid }: Pause) -
 }
 
 #[post("/downloads/{gid}/resume")]
-pub(super) struct Resume {
+pub(in crate::web) struct Resume {
     gid: String,
 }
 
 /// Resume a download. The page's stream shows the change, so the answer is
 /// empty.
-pub(super) async fn resume(State(state): State<AppState>, Resume { gid }: Resume) -> Response {
+pub(in crate::web) async fn resume(
+    State(state): State<AppState>,
+    Resume { gid }: Resume,
+) -> Response {
     match state.aria2.unpause(&gid).await {
         Ok(()) => {
             state.activity.record(&gid, "resumed");
@@ -51,7 +54,7 @@ pub(super) async fn resume(State(state): State<AppState>, Resume { gid }: Resume
 }
 
 #[post("/downloads/{gid}/remove")]
-pub(super) struct Remove {
+pub(in crate::web) struct Remove {
     gid: String,
 }
 
@@ -60,7 +63,7 @@ pub(super) struct Remove {
 /// waits for aria2 to let go, so the button's own wait is the wait. The stream
 /// draws the row going; the answer closes the question, if one was asked, or
 /// says why it is still there.
-pub(super) async fn remove(
+pub(in crate::web) async fn remove(
     State(state): State<AppState>,
     CurrentSession(session): CurrentSession,
     Remove { gid }: Remove,
