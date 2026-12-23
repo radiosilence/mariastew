@@ -5,40 +5,64 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use askamastar::Topics;
+
 use crate::activity::Activity;
 use crate::aria2::Aria2;
 use crate::auth::session::Sessions;
 use crate::config::Config;
+use crate::live::Topic;
 use crate::poll::Poll;
 
 /// Downloads whose removal has been asked for and that aria2 has not yet let
 /// go of.
 ///
-/// aria2 does not forget a download the moment it is told to, and the list is
-/// redrawn from aria2 once a second — so a press had no effect anything could
-/// see until the row eventually vanished, which is what made the button read
-/// as broken. A gid in here renders as "clearing" with its controls replaced
-/// by a spinner, from every render of every open page rather than only the one
-/// that was clicked: the state belongs to the download, not to the browser
-/// that asked.
+/// aria2 does not forget a download the moment it is told to, so without this
+/// a press would show nothing until the row vanished. A gid in here is drawn as
+/// "clearing" with its controls replaced by a spinner, on every open page
+/// rather than only the one that was clicked: the state belongs to the
+/// download, not to the browser that asked.
 #[derive(Clone, Default)]
-pub struct Clearing(Arc<Mutex<HashSet<String>>>);
+pub struct Clearing {
+    gids: Arc<Mutex<HashSet<String>>>,
+    topics: Topics<Topic>,
+}
 
 impl Clearing {
+    pub fn new(topics: Topics<Topic>) -> Self {
+        Self {
+            topics,
+            ..Self::default()
+        }
+    }
+
     /// A poisoned lock is recovered from rather than propagated, for the same
     /// reason `Activity` does it: losing this set would leave every row that
     /// was mid-removal stuck showing controls that do nothing.
     fn lock(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.gids.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// `true` when this call is the one that marked it. A second press while
     /// the first removal is still in flight is not a second removal.
     pub fn begin(&self, gid: &str) -> bool {
-        self.lock().insert(gid.to_string())
+        let is_first = self.lock().insert(gid.to_string());
+        if is_first {
+            self.topics.changed([Topic::Download(gid.to_string())]);
+        }
+        is_first
     }
 
-    pub fn end(&self, gid: &str) {
+    /// The download is still there, so its row has its controls back.
+    pub fn give_up(&self, gid: &str) {
+        self.lock().remove(gid);
+        self.topics.changed([Topic::Download(gid.to_string())]);
+    }
+
+    /// aria2 has let go of the download. No page is told: its row says
+    /// "clearing" until the next snapshot takes it off the list, where being
+    /// told would draw it once more with its controls.
+    pub fn gone(&self, gid: &str) {
         self.lock().remove(gid);
     }
 
@@ -244,29 +268,41 @@ pub struct AppState {
     /// Files already on disk before each download started — see
     /// [`Preexisting`].
     pub preexisting: Preexisting,
+    /// What tells the open pages of a change (`live`).
+    pub topics: Topics<Topic>,
     /// Hydra and Telegram. One client, so the connection pool and the TLS
     /// session cache are shared.
     pub http: reqwest::Client,
 }
 
+impl AppState {
+    /// The service as it starts, with nothing in flight.
+    pub fn new(config: Config, preexisting: Preexisting, http: reqwest::Client) -> Self {
+        let topics = Topics::default();
+        Self {
+            aria2: Aria2::new(config.aria2_rpc_url.clone(), http.clone()),
+            config: Arc::new(config),
+            sessions: Sessions::new(topics.clone()),
+            poll: Poll::new(topics.clone()),
+            activity: Activity::new(topics.clone()),
+            clearing: Clearing::new(topics.clone()),
+            adding: Adding::default(),
+            preexisting,
+            topics,
+            http,
+        }
+    }
+}
+
 #[cfg(test)]
 impl AppState {
     /// The service against an aria2 at `aria2_rpc_url`, with the test
-    /// configuration and nothing in flight.
+    /// configuration.
     pub(crate) fn fixture(aria2_rpc_url: String) -> Self {
-        AppState {
-            config: Arc::new(Config {
-                aria2_rpc_url: aria2_rpc_url.clone(),
-                ..Config::fixture()
-            }),
-            aria2: Aria2::new(aria2_rpc_url, reqwest::Client::new()),
-            sessions: Sessions::new(),
-            activity: Activity::new(),
-            poll: Poll::new(),
-            clearing: Clearing::default(),
-            adding: Adding::default(),
-            preexisting: Preexisting::default(),
-            http: reqwest::Client::new(),
-        }
+        let config = Config {
+            aria2_rpc_url,
+            ..Config::fixture()
+        };
+        Self::new(config, Preexisting::default(), reqwest::Client::new())
     }
 }

@@ -4,7 +4,7 @@
 
     The folder name and its parent belong to `#mkdir-form`, not to `#add-form` they sit inside (`form=` on each): a
     control left in the add form would be checked against the magnet rows and sent with them. #}
-{% let form = kit::Form::post(Add::at().to_string()).id("add-form") %}
+{% let form = kit::Form::post(Add::at()).id("add-form") %}
 <form {{ form.attrs() }} class="flex flex-col gap-4">
   {{ magnets }}
   {#- The destination is real but secondary, so it starts folded behind the magnet field rather than putting a
@@ -13,6 +13,5 @@
   {{ destination }}
   {% endfilter %}
 </form>
-{% let mkdir = kit::Form::post(Mkdir::at().to_string()).id("mkdir-form") %}
+{% let mkdir = kit::Form::post(Mkdir::at()).id("mkdir-form") %}
 <form {{ mkdir.attrs() }} hidden></form>
-{{ error }}

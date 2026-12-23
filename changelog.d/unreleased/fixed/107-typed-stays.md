@@ -1,0 +1,1 @@
+- **What is typed in the add sheet stays with it.** Text typed in one form could be posted for another after the page was drawn again.

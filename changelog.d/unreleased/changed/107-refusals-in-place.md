@@ -1,0 +1,1 @@
+- **Why an action failed is said where it was asked.** When aria2 will not cancel a download, the question stays open and says so, and the add sheet says beneath its title why it refused a link or a folder.

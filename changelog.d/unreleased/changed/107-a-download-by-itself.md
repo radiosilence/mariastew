@@ -1,0 +1,1 @@
+- **A download that moves is all an open page works on.** Each download is loaded, drawn and sent by itself, where the page used to draw every one at each reading from aria2. What is sent for a change is about a sixteenth of what it was.

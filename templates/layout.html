@@ -14,9 +14,7 @@
     <link rel="apple-touch-icon" href="{{ layout.asset("/assets/apple-touch-icon.png") }}">
     <link rel="manifest" href="{{ layout.asset("/assets/manifest.webmanifest") }}">
   </head>
-  {#- `data-reopen-url` is how the kit's flash tells a page's own stream, which fails and reopens by itself during a
-      deploy, from a request somebody made. #}
-  <body data-reopen-url="/"{{ askamastar::body() }}>
+  <body{{ askamastar::body() }}>
     {{ kit::SkipLink::new("skip to the downloads", "downloads") }}
     <main id="main" class="mx-auto max-w-2xl">
       {%- block main %}{% endblock %}

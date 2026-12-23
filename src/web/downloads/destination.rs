@@ -2,27 +2,30 @@
 //! download lands in, browsed from the configured roots, with a field to make
 //! a new one.
 //!
-//! Nothing streams it, so browsing and making a folder each answer with the
-//! picker as it now stands, and a refusal answers with the sheet's error
-//! region. Every path a person sends is resolved through
+//! It is kept with the sheet it is in, so browsing and making a folder each
+//! answer with the picker as it now stands, or with why not, which the sheet
+//! says. Every path a person sends is resolved through
 //! `Config::resolve_existing`, which refuses anything outside a root and, after
 //! canonicalising, anything a symlink points out of one.
 
 use std::time::Duration;
 
-use askama::Template;
-use askamastar::{get, post};
+use askamastar::{get, post, view};
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::response::Response;
 use koan_kit_web as kit;
 
-use super::add;
 use crate::state::AppState;
-use crate::web::Draw;
+
+type Refused = (StatusCode, &'static str);
+
+fn refused(words: &'static str) -> Refused {
+    (StatusCode::UNPROCESSABLE_ENTITY, words)
+}
 
 /// The picker at one folder, or at the list of roots.
-#[derive(Template)]
-#[template(path = "downloads/destination.html")]
+#[view("downloads/destination.html")]
 pub(in crate::web) struct Destination {
     /// Absent at a root, which is where browsing upward stops.
     parent: Option<String>,
@@ -62,7 +65,7 @@ impl Destination {
     }
 
     /// The folder at `path`, which must exist inside a root.
-    async fn at(state: &AppState, path: &str) -> Result<Self, &'static str> {
+    async fn at(state: &AppState, path: &str) -> Result<Self, Refused> {
         // `resolve_existing`, not `resolve`: the folder has to exist to be
         // listed, and canonicalising it is what catches a symlink pointing
         // somewhere lexically inside a root but not really.
@@ -70,11 +73,11 @@ impl Destination {
             .config
             .resolve_existing(path)
             .await
-            .ok_or("That folder is not inside the library.")?;
+            .ok_or(refused("That folder is not inside the library."))?;
 
         let unreadable = |e: std::io::Error| {
             tracing::warn!(path = %dir.display(), error = %e, "browse: could not read a folder");
-            "That folder could not be read."
+            refused("That folder could not be read.")
         };
         let mut entries = tokio::fs::read_dir(&dir).await.map_err(unreadable)?;
         let mut folders = Vec::new();
@@ -117,33 +120,18 @@ pub(in crate::web) struct Browse {
     path: String,
 }
 
-/// The picker at the folder `path` names, or at the roots for none.
+/// The picker at the folder `path` names, or at the roots for none. The words
+/// of an error reach a page from an action, and this is a read, so it tells the
+/// sheet itself.
 pub(in crate::web) async fn browse(
     State(state): State<AppState>,
     Browse { path }: Browse,
-) -> Response {
-    shown(&state, &path).await
-}
-
-async fn shown(state: &AppState, path: &str) -> Response {
-    let picker = if path.is_empty() {
-        Ok(Destination::roots(state))
-    } else {
-        Destination::at(state, path).await
-    };
-    match picker {
-        // A refusal shown for an earlier press no longer applies.
-        Ok(picker) => askama_datastar::events([
-            picker.draw().patch().into(),
-            askama_datastar::clear("#add-error").into(),
-        ]),
-        Err(message) => refused(message),
+) -> Result<Destination, Response> {
+    if path.is_empty() {
+        return Ok(Destination::roots(&state));
     }
-}
-
-/// Why not, in the sheet.
-fn refused(message: &str) -> Response {
-    askama_datastar::events([add::Error::of(message).draw().patch().into()])
+    let picker = Destination::at(&state, &path).await;
+    picker.map_err(|(_, words)| askama_datastar::events([kit::Sheet::error("add", words).into()]))
 }
 
 #[post("/mkdir")]
@@ -163,15 +151,20 @@ fn is_valid_dir_name(name: &str) -> bool {
 
 /// Makes the folder `name` under `parent` and answers with the picker inside
 /// it.
-pub(in crate::web) async fn mkdir(State(state): State<AppState>, form: Mkdir) -> Response {
+pub(in crate::web) async fn mkdir(
+    State(state): State<AppState>,
+    form: Mkdir,
+) -> Result<Destination, Refused> {
     let name = form.name.trim();
     if !is_valid_dir_name(name) {
-        return refused("A folder name cannot be empty, `.`, `..` or hold a `/`.");
+        return Err(refused(
+            "A folder name cannot be empty, `.`, `..` or hold a `/`.",
+        ));
     }
     // The parent has to exist for the join to mean anything, and a symlinked
     // parent is caught here rather than trusted because its name looked right.
     let Some(parent) = state.config.resolve_existing(&form.parent).await else {
-        return refused("Choose a folder inside the library first.");
+        return Err(refused("Choose a folder inside the library first."));
     };
     let target = parent.join(name);
     let target_str = target.to_string_lossy().into_owned();
@@ -180,24 +173,26 @@ pub(in crate::web) async fn mkdir(State(state): State<AppState>, form: Mkdir) ->
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
             tracing::warn!(path = %target_str, error = %e, "mkdir failed");
-            return refused("That folder could not be made.");
+            return Err(refused("That folder could not be made."));
         }
         Err(_) => {
             tracing::warn!(path = %target_str, "mkdir timed out");
-            return refused("The library did not answer in time.");
+            return Err(refused("The library did not answer in time."));
         }
     }
     // `target` exists now, so it can be canonicalised, which catches a name
     // that was an existing symlink `create_dir_all` walked straight through.
     if state.config.resolve_existing(&target_str).await.is_none() {
         tracing::warn!(path = %target_str, "mkdir target escaped its root");
-        return refused("That folder is not inside the library.");
+        return Err(refused("That folder is not inside the library."));
     }
-    shown(&state, &target_str).await
+    Destination::at(&state, &target_str).await
 }
 
 #[cfg(test)]
 mod tests {
+    use askamastar::View as _;
+
     use super::*;
 
     fn picker(parent: Option<&str>, path: &str, label: &str, folders: &[(&str, &str)]) -> String {
@@ -214,8 +209,7 @@ mod tests {
                 .collect(),
         }
         .draw()
-        .as_str()
-        .to_string()
+        .unwrap()
     }
 
     /// A folder named to close whatever it is pasted into reaches only escaped
@@ -249,17 +243,13 @@ mod tests {
             &[],
         );
         assert!(html.contains(&format!(">movies/{tail}<")), "{html}");
+        let submitted =
+            format!(r#"<textarea name="dir" hidden>/mnt/kontent/movies/{tail}</textarea>"#);
+        assert!(html.contains(&submitted), "{html}");
+        let shown = html.replace(&submitted, "");
         assert!(
-            !html.contains(&format!(">/mnt/kontent/movies/{tail}")),
-            "{html}"
-        );
-        let dir = html
-            .split('<')
-            .find(|tag| tag.contains(r#"name="dir""#))
-            .expect("the folder is submitted");
-        assert!(
-            dir.contains(&format!(r#"value="/mnt/kontent/movies/{tail}""#)),
-            "{dir}"
+            !shown.contains(&format!(">/mnt/kontent/movies/{tail}")),
+            "{shown}"
         );
     }
 
@@ -278,6 +268,31 @@ mod tests {
     fn an_empty_folder_and_no_roots_each_say_so() {
         assert!(picker(Some("/m"), "/m/d", "movies/d", &[]).contains("this folder is empty"));
         assert!(picker(None, "", "", &[]).contains("no destinations are configured"));
+    }
+
+    /// Whether it is read or made, a folder that is refused is refused in the
+    /// sheet, in words.
+    #[tokio::test]
+    async fn a_folder_outside_the_library_is_refused_in_the_sheet() {
+        let state = || State(AppState::fixture(String::new()));
+        let path = "/etc".to_string();
+        let Err(refused) = browse(state(), Browse { path }).await else {
+            panic!("it is outside every root");
+        };
+        let body = axum::body::to_bytes(refused.into_body(), 4096).await;
+        let said = String::from_utf8(body.unwrap().to_vec()).unwrap();
+        assert!(said.contains("id=\"add-error\""), "{said}");
+        assert!(said.contains("not inside the library"), "{said}");
+
+        let form = Mkdir {
+            parent: "/etc".to_string(),
+            name: "made".to_string(),
+        };
+        let made = mkdir(state(), form).await;
+        assert_eq!(
+            made.err(),
+            Some(super::refused("Choose a folder inside the library first."))
+        );
     }
 
     #[test]

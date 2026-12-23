@@ -9,10 +9,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use askamastar::Topics;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rand::Rng as _;
 use tokio::sync::RwLock;
+
+use crate::live::Topic;
 
 #[derive(Clone, Debug)]
 pub struct Session {
@@ -43,11 +46,15 @@ const MAX_FLOWS: usize = 1024;
 pub struct Sessions {
     sessions: Arc<RwLock<HashMap<String, Session>>>,
     flows: Arc<RwLock<HashMap<String, Flow>>>,
+    topics: Topics<Topic>,
 }
 
 impl Sessions {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(topics: Topics<Topic>) -> Self {
+        Self {
+            topics,
+            ..Self::default()
+        }
     }
 
     /// A URL-safe opaque id with 128 bits behind it.
@@ -71,9 +78,9 @@ impl Sessions {
         id
     }
 
-    /// `None` for an unknown or expired id. Read on every request and every
-    /// open stream's recheck, so it takes the read lock; expired sessions are
-    /// swept when the next one is created rather than here.
+    /// `None` for an unknown or expired id. Read on every request, so it takes
+    /// the read lock; expired sessions are swept when the next one is created
+    /// rather than here.
     pub async fn get(&self, id: &str) -> Option<Session> {
         self.sessions
             .read()
@@ -85,6 +92,7 @@ impl Sessions {
 
     pub async fn delete(&self, id: &str) {
         self.sessions.write().await.remove(id);
+        self.topics.changed([Topic::Session(id.to_string())]);
     }
 
     pub async fn begin_flow(&self, verifier: &str, csrf: &str, ttl: Duration) -> String {
@@ -122,7 +130,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_created_session_is_retrievable_by_its_id() {
-        let sessions = Sessions::new();
+        let sessions = Sessions::default();
         let id = sessions.create("alice", Duration::from_secs(60)).await;
         let session = sessions.get(&id).await.expect("session should exist");
         assert_eq!(session.sub, "alice");
@@ -130,13 +138,13 @@ mod tests {
 
     #[tokio::test]
     async fn an_unknown_id_is_none() {
-        let sessions = Sessions::new();
+        let sessions = Sessions::default();
         assert!(sessions.get("nope").await.is_none());
     }
 
     #[tokio::test]
     async fn a_session_with_a_near_zero_ttl_is_none_on_read() {
-        let sessions = Sessions::new();
+        let sessions = Sessions::default();
         let id = sessions.create("alice", Duration::from_millis(1)).await;
         tokio::time::sleep(Duration::from_millis(20)).await;
         assert!(sessions.get(&id).await.is_none());
@@ -144,7 +152,7 @@ mod tests {
 
     #[tokio::test]
     async fn take_flow_returns_once_then_none() {
-        let sessions = Sessions::new();
+        let sessions = Sessions::default();
         let id = sessions
             .begin_flow("verifier", "csrf", Duration::from_secs(60))
             .await;
@@ -156,7 +164,7 @@ mod tests {
     /// unauthenticated caller can grow.
     #[tokio::test]
     async fn flows_are_capped_and_the_oldest_goes_first() {
-        let sessions = Sessions::new();
+        let sessions = Sessions::default();
         let first = sessions.begin_flow("v", "c", Duration::from_secs(60)).await;
         for _ in 0..MAX_FLOWS {
             sessions.begin_flow("v", "c", Duration::from_secs(60)).await;
@@ -167,7 +175,7 @@ mod tests {
 
     #[tokio::test]
     async fn expired_flows_and_sessions_are_swept_by_the_next_one() {
-        let sessions = Sessions::new();
+        let sessions = Sessions::default();
         sessions
             .begin_flow("v", "c", Duration::from_millis(1))
             .await;
