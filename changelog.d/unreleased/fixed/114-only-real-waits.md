@@ -1,0 +1,1 @@
+- **Only a real wait is shown.** Every pressed link had the ensō over it at once, also where its page came straight away, which drew a quick page twice and made it look slower. The one in the top bar has it now where the page takes longer than a quarter of a second. Takes askamastar 0.3.5 and koan-kit-web 0.30.0.
