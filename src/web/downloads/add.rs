@@ -60,7 +60,6 @@ pub(in crate::web) async fn fresh(
 /// One `magnet` per row.
 #[post("/add")]
 pub(in crate::web) struct Add {
-    #[default(Vec::new())]
     magnet: Vec<String>,
     #[default(String::new())]
     dir: String,
