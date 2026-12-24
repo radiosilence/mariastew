@@ -1,0 +1,1 @@
+- **`mise run dev` shows each change in the open page, without Docker.** It and `dev:mock` run mariastew under `sdo dev` with aria2, or its mock, beside it. A debug build signs itself in again after a restart.
