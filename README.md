@@ -1,3 +1,5 @@
+<img alt="" src="assets/icon.svg" width="96">
+
 # mariastew
 
 Paste a magnet on a phone, and later open Infuse and watch the thing.
