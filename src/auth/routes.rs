@@ -213,13 +213,20 @@ mod tests {
                 .unwrap()
                 .to_string()
         };
-        let response = login(State(state())).await.unwrap();
-        assert!(!at(&response).contains("dev-login"), "{}", at(&response));
-
-        let mut app_state = state();
-        let config = std::sync::Arc::get_mut(&mut app_state.config).expect("nobody else has it");
-        config.oidc.issuer = DEV_ISSUER.to_string();
-        let response = login(State(app_state)).await.unwrap();
+        let from = |issuer: &str| {
+            let mut app_state = state();
+            let config =
+                std::sync::Arc::get_mut(&mut app_state.config).expect("nobody else has it");
+            config.oidc.issuer = issuer.to_string();
+            login(State(app_state))
+        };
+        let response = from("https://auth.example.com").await.unwrap();
+        assert!(
+            at(&response).starts_with("https://auth.example.com/oauth2/auth?"),
+            "{}",
+            at(&response)
+        );
+        let response = from(DEV_ISSUER).await.unwrap();
         assert_eq!(at(&response), "/auth/dev-login");
     }
 
