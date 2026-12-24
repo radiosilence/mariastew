@@ -1,19 +1,19 @@
 {% extends "layout.html" %}
 {% block main %}
-{#- The bar is the name and the primary action on one row, since a phone in portrait can least afford vertical space. #}
-{%
-    filter kit::wrap(
-        kit::TopBar::new("mariastew", "/")
-            .release(kit::Release::new(
-                "mariastew",
-                self.version(),
-                "https://github.com/radiosilence/mariastew",
-            )),
-    )
-%}
+  {#- The bar is the name and the primary action on one row, since a phone in portrait can least afford vertical space. #}
+  {%
+      filter kit::wrap(
+          kit::TopBar::new("mariastew", "/")
+              .release(kit::Release::new(
+                  "mariastew",
+                  self.version(),
+                  "https://github.com/radiosilence/mariastew",
+              )),
+      )
+  %}
   {{ kit::Button::primary("add a download").icon(kit::icon::PLUS).opens("add").class("flex-1") }}
 {% endfilter %}
-<section id="downloads" class="flex flex-col gap-3 p-4" aria-label="downloads">
+  <section id="downloads" class="flex flex-col gap-3 p-4" aria-label="downloads">
   {%- if unreachable %}
     {{
         kit::Notice::warn(
@@ -35,11 +35,11 @@
 </section>
 {% endblock %}
 {% block sheets %}
-{#- The sheet reads its body from its address as it opens. #}
-{{
-    kit::Sheet::new("add", "add a download")
-        .close("cancel")
-        .action(kit::Button::primary("add").post(Add::at()).sends("add-form"))
-        .loads(AddSheet::at())
-}}
+  {#- The sheet reads its body from its address as it opens. #}
+  {{
+      kit::Sheet::new("add", "add a download")
+          .close("cancel")
+          .action(kit::Button::primary("add").post(Add::at()).sends("add-form"))
+          .loads(AddSheet::at())
+  }}
 {% endblock %}
