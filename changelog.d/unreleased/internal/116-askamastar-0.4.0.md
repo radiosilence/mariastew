@@ -1,0 +1,1 @@
+- **askamastar 0.4.0 and koan-kit-web 0.31.0.** Nothing looks different. The kit's stylesheet had Safari work out the style of the whole page again at every change, which only a page of thousands of elements shows, and mariastew has none.
