@@ -1,10 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
-    {{
-        kit::Head::new(layout.asset("/assets/app.css"))
-            .title("mariastew")
-    }}
+    {{ kit::Head::new(layout.asset("/assets/app.css")).title("mariastew") }}
     {{ askamastar::head() }}
     {#- The SVG is what every browser here uses; the `.ico` is for Windows and for anything that asks before it has
         parsed this. The apple-touch icon and the manifest's maskable pair are drawn full-bleed, since iOS and Android
