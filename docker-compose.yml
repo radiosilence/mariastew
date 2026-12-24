@@ -1,5 +1,6 @@
-# One-command local dev loop: `docker compose up --build`, then
-# http://localhost:8080/auth/dev-login. The `seed` service below populates
+# The two containers as they are deployed: `docker compose up --build`, then
+# http://localhost:8080/auth/dev-login. `mise run dev` is the development loop,
+# without Docker. The `seed` service below populates
 # the picker before mariastew starts, so there is no separate step and no
 # way to end up looking at an empty library that only looks like a working
 # one. See README's "Local development" for what dev-login does and does
@@ -46,7 +47,7 @@ services:
       ROOTS: "tv:/tv,movies:/movies"
       PUBLIC_URL: "http://localhost:8080"
       # Overridable so the mock below can be swapped in without editing this
-      # file — see `mise run dev:mock`.
+      # file.
       ARIA2_RPC_URL: "${ARIA2_RPC_URL:-http://127.0.0.1:6800/jsonrpc}"
       # Never actually reached: /auth/dev-login mints a session without
       # touching Hydra. Config::from_env still requires all three to be set.
@@ -101,8 +102,8 @@ services:
   #
   # Port 6801 rather than 6800 so it never races the real aria2 for the bind,
   # which means the choice of which one mariastew talks to is `ARIA2_RPC_URL`
-  # alone. `mise run dev:mock` is that env var plus `--scale
-  # aria2=0`, so the real one is not started at all.
+  # alone: `ARIA2_RPC_URL=http://127.0.0.1:6801/jsonrpc docker compose
+  # --profile mock up --build --scale aria2=0` starts only the mock.
   #
   # Same node image and read-only scripts mount as `seed` above — this only
   # ever runs on the host and never ships.

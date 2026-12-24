@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
-#MISE description="Run mariastew and aria2 locally against a debug build (needs docker)"
+#MISE description="Run mariastew and aria2 on http://127.0.0.1:8080, showing each change in the open page (needs aria2c)"
+#
+# aria2 is given what production gives it (deploy/pulumi/src/mariastew.ts),
+# so that a download is added in the same steps.
 set -euo pipefail
-docker compose up --build
+command -v aria2c >/dev/null || { echo "aria2c is not installed: install aria2, or run the dev:mock task" >&2; exit 1; }
+mkdir -p dev-data/tv
+aria2c --quiet --enable-rpc --rpc-listen-port=6800 --dir="$PWD/dev-data/tv" --continue=true --check-integrity=true \
+    --pause-metadata=true --file-allocation=none --seed-ratio=0.0 \
+    --enable-dht=true --bt-enable-lpd=true --enable-peer-exchange=true &
+trap 'kill %1 2>/dev/null || true' EXIT
+ARIA2_RPC_URL=http://127.0.0.1:6800/jsonrpc mise run dev:app

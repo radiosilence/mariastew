@@ -69,7 +69,18 @@ fn redirect(location: &str, cookies: &[String]) -> Response {
     response
 }
 
+/// The issuer `mise run dev` names, where nobody can sign in.
+#[cfg(debug_assertions)]
+const DEV_ISSUER: &str = "https://dev.invalid";
+
 pub async fn login(State(state): State<AppState>) -> AppResult<Response> {
+    // Sessions are in memory, so under `sdo dev` each restart ends them: the
+    // page is signed in again without being asked. As `dev_login` is, this is
+    // in a debug build alone.
+    #[cfg(debug_assertions)]
+    if state.config.oidc.issuer == DEV_ISSUER {
+        return Ok(redirect("/auth/dev-login", &[]));
+    }
     let (verifier, challenge) = pkce();
     let csrf = Sessions::token();
     let flow_id = state
@@ -192,6 +203,25 @@ mod tests {
             .await
             .expect("the id the cookie carries must resolve to a real session");
         assert_eq!(session.sub, "dev");
+    }
+
+    #[tokio::test]
+    async fn only_the_development_issuer_leads_to_dev_login() {
+        let at = |response: &Response| {
+            response.headers()[header::LOCATION]
+                .to_str()
+                .unwrap()
+                .to_string()
+        };
+        let mut app_state = state();
+        let response = login(State(app_state.clone())).await.unwrap();
+        assert!(!at(&response).contains("dev-login"), "{}", at(&response));
+
+        let mut config = (*app_state.config).clone();
+        config.oidc.issuer = DEV_ISSUER.to_string();
+        app_state.config = config.into();
+        let response = login(State(app_state)).await.unwrap();
+        assert_eq!(at(&response), "/auth/dev-login");
     }
 
     #[tokio::test]

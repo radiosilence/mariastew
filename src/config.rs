@@ -99,7 +99,8 @@ impl Config {
         };
 
         Ok(Self {
-            bind_addr: var_or("BIND_ADDR", "0.0.0.0:8080"),
+            // `sdo dev` says where to listen, behind its proxy.
+            bind_addr: var_or("SANDO_ADDR", &var_or("BIND_ADDR", "0.0.0.0:8080")),
             aria2_rpc_url: var_or("ARIA2_RPC_URL", "http://127.0.0.1:6800/jsonrpc"),
             roots,
             public_url: var("PUBLIC_URL")?.trim_end_matches('/').to_string(),

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="Populate the local tv/movies roots with names shaped like the real library"
 #
-# docker-compose's own `seed` service seeds these roots on every `up`; this
-# task and `seed:reset` are for outside docker: the plain `cargo run` flow in
-# "Local development", or resetting the fixtures without a full compose cycle.
+# `mise run dev` runs this first, and docker-compose's own `seed` service does
+# the same on every `up`. `seed:reset` empties them first.
 set -euo pipefail
 ./scripts/seed-dev-fixtures.ts "$@"
