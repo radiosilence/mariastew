@@ -427,6 +427,8 @@ mod tests {
             "an add with no metadata pass left to follow was never narrowed"
         );
         assert_eq!(*mock.selected.lock().unwrap(), ["2"]);
+        // The download starts again once it has been narrowed.
+        settle(|| !mock.unpaused.lock().unwrap().is_empty()).await;
         assert_eq!(
             *mock.unpaused.lock().unwrap(),
             ["stranded-gid"],

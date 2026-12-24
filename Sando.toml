@@ -1,0 +1,17 @@
+# How `mise run dev` runs mariastew. It is deployed as its binary, which has its assets built in and is told where to
+# listen by `BIND_ADDR`, so nothing here is about a deployment.
+
+[app]
+package = "mariastew"
+ready = "/healthz"
+
+[dev]
+addr = "127.0.0.1:8080"
+
+# What it writes is built into the program, which is then built again.
+[[steps]]
+name = "style"
+build = "mise run web:css"
+dev = "mise run web:css"
+# Every file that a class can be in, and the version of the kit.
+on = ["styles/**", "templates/**", "src/**", "Cargo.lock"]

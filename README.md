@@ -114,10 +114,16 @@ outside them.
 ## Local development
 
 ```bash
-mise run dev        # mariastew + aria2 against a debug build (needs docker)
+mise run dev        # mariastew + aria2 against a debug build (needs aria2c)
 mise run dev:mock   # against the mock aria2 — every download state at once
 mise run seed       # populate the local tv/movies roots with realistic names
 ```
+
+Both serve http://127.0.0.1:8080, already signed in, through
+[`sdo dev`](https://github.com/radiosilence/sando), which compiles the
+stylesheet and the program again when a file changes and shows the result in
+the open pages. `docker compose up --build` runs the two containers as they are
+deployed instead.
 
 The stylesheet and icons are generated and committed, so
 `cargo build` needs no node toolchain. Rebuilding them after changing a

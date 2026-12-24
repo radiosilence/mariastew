@@ -6,8 +6,8 @@
 #
 # So this file does not build on its own: its context is a directory holding
 # `<arch>/mariastew` for each target architecture (`dist/` in CI), and each
-# platform copies its own. Local iteration never comes through here — `mise
-# run dev` builds Dockerfile.dev, which still compiles inline
+# platform copies its own. Local iteration never comes through here:
+# docker-compose.yml builds Dockerfile.dev, which still compiles inline
 # because no job feeds it.
 #
 # alpine, not scratch: the pod runs this image twice, service and an aria2c
