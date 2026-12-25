@@ -1,5 +1,5 @@
-//! The downloads page: the header's add button and its sheet ([`add`], with
-//! the [`destination`] picker), and the list, one panel per download.
+//! The downloads page: the header's add button and its sheet ([`_add`](super::_add), with
+//! the [`_destination`](super::_destination) picker), and the list, one panel per download.
 //!
 //! The page follows which downloads there are, and each [`Download`] is a part
 //! of it that follows itself, so one that moves is all that is read, drawn and
@@ -17,29 +17,22 @@ use crate::auth::extract::CurrentSession;
 use crate::error::AppError;
 use crate::live::Topic;
 use crate::state::AppState;
-use crate::web::layout::Layout;
+use crate::web::routes::__root::Layout;
 
-pub(super) mod actions;
-pub(super) mod add;
-pub(super) mod destination;
-mod download;
-#[cfg(test)]
-mod tests;
-
-use add::{Add, AddSheet};
-use download::Download;
+use super::_add::{Add, AddSheet};
+use super::_download::Download;
 
 /// How old a snapshot may be for the page to be drawn from it, beyond the time
 /// from one to the next.
-const FRESH: Duration = Duration::from_secs(1);
+pub const FRESH: Duration = Duration::from_secs(1);
 
 /// The page's address.
 #[get("/")]
-pub(super) struct Downloads {}
+pub struct Downloads {}
 
 /// The page: every download, or what stands in for none.
-#[view("downloads/page.html")]
-pub(super) struct DownloadsView {
+#[view("index/page.html")]
+pub struct DownloadsView {
     layout: Layout,
     downloads: Vec<Live<Download>>,
     /// aria2 did not answer: the list is the warning, until it does.
@@ -47,7 +40,7 @@ pub(super) struct DownloadsView {
 }
 
 impl DownloadsView {
-    fn of(state: &AppState, downloads: Option<&[aria2::Download]>) -> Self {
+    pub fn of(state: &AppState, downloads: Option<&[aria2::Download]>) -> Self {
         let listed = downloads.unwrap_or_default().iter();
         Self {
             layout: Layout,

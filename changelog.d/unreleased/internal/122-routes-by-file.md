@@ -1,0 +1,1 @@
+- **The web UI's code is laid out by address.** What answers at an address is in the file of `src/web/routes/` named for it, by the names of askamastar's file convention, and `sdo` writes the router from the files. askamastar is 0.7.0.

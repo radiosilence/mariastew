@@ -54,34 +54,36 @@ routes, pages and their live updates are [askamastar](https://github.com/radiosi
 over the glue in [askama_datastar](https://github.com/radiosilence/askama-datastar).
 
 ```
-src/web.rs                                 the route table
-src/web/assets.rs                          the embedded files and their fingerprinted URLs
-src/web/layout.rs                          what the shared document needs of a view
-src/web/downloads.rs                       the Downloads page: the list
-src/web/downloads/download.rs              one download, a part of the page
-src/web/downloads/actions.rs               pause, resume and remove
-src/web/downloads/add.rs                   the add sheet and POST /add
-src/web/downloads/destination.rs           the destination picker, GET /browse and POST /mkdir
-src/web/escaping.rs                        the escaping guard (tests)
-templates/layout.html                      the document
-templates/downloads/page.html              the page, which extends it
-templates/downloads/<region>.html          the parts of it with a view of their own
+src/web.rs                             what stands around the routes: the session, assets, headers
+src/web/assets.rs                      the embedded files and their fingerprinted URLs
+src/web/routes.rs                      the router, written by `sdo`
+src/web/routes/__root.rs               the state the routes read, and what the document needs of a view
+src/web/routes/index.rs                `/`, the Downloads page: the list
+src/web/routes/index/-download.rs      one download, a part of the page
+src/web/routes/index/-actions.rs       pause, resume and remove
+src/web/routes/index/-add.rs           the add sheet and POST /add
+src/web/routes/index/-destination.rs   the destination picker, GET /browse and POST /mkdir
+src/web/escaping.rs, tests/            the escaping guard, and the page's tests
+templates/__root/layout.html           the document
+templates/index/page.html              the page, which extends it
+templates/index/-<region>.html         the parts of it with a view of their own
 templates/notify/                          Telegram messages, outside the web UI
 ```
 
-The page and its templates carry the name the UI shows: Downloads is
-`downloads.rs` and `templates/downloads/`. The add sheet and the destination
-picker are parts of that page, so they are its submodules
-(`downloads/add.rs`) with templates beside its own
-(`templates/downloads/add.html`).
+What answers at an address is in the file named for it, by askamastar's
+[file convention](https://docs.rs/askamastar/latest/askamastar/reference/index.html#files),
+which is TanStack Router's. A file whose name begins with `-` is part of the
+page whose folder it is in, and templates have the names of the files that draw
+them.
 
-### The route table
+### The routes
 
-`web::router` names every route in one place. A route is a struct under
-`#[get("…")]` or `#[post("…")]` beside its handler, holding the path and what
-the request says, and templates write addresses from it
-(`Pause::at(self.gid.as_str())`), so a link or a button cannot name a route
-that does not exist.
+`sdo` writes `routes.rs` from the files: `mise run dev` at every change, and
+`sdo routes` once, which lists every address with its file. CI fails if it is
+not what the files say. A route is a struct under `#[get("…")]` or
+`#[post("…")]` beside its handler, holding the path and what the request says,
+and templates write addresses from it (`Pause::at(self.gid.as_str())`), so a
+link or a button cannot name a route that does not exist.
 
 - **The page**: `Downloads`, `GET /`, which is also where its live updates
   come from.

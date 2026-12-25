@@ -25,8 +25,8 @@ fn refused(words: &'static str) -> Refused {
 }
 
 /// The picker at one folder, or at the list of roots.
-#[view("downloads/destination.html")]
-pub(in crate::web) struct Destination {
+#[view("index/-destination.html")]
+pub struct Destination {
     /// Absent at a root, which is where browsing upward stops.
     parent: Option<String>,
     /// The absolute path, which the hidden inputs submit and aria2 is
@@ -47,7 +47,7 @@ struct Folder {
 
 impl Destination {
     /// The roots, as the sheet opens.
-    pub(in crate::web) fn roots(state: &AppState) -> Self {
+    pub fn roots(state: &AppState) -> Self {
         Self {
             parent: None,
             path: String::new(),
@@ -116,14 +116,14 @@ impl Destination {
 }
 
 #[get("/browse")]
-pub(in crate::web) struct Browse {
+pub struct Browse {
     path: String,
 }
 
 /// The picker at the folder `path` names, or at the roots for none. The words
 /// of an error reach a page from an action, and this is a read, so it tells the
 /// sheet itself.
-pub(in crate::web) async fn browse(
+pub async fn browse(
     State(state): State<AppState>,
     Browse { path }: Browse,
 ) -> Result<Destination, Response> {
@@ -135,7 +135,7 @@ pub(in crate::web) async fn browse(
 }
 
 #[post("/mkdir")]
-pub(in crate::web) struct Mkdir {
+pub struct Mkdir {
     parent: String,
     name: String,
 }
@@ -151,10 +151,7 @@ fn is_valid_dir_name(name: &str) -> bool {
 
 /// Makes the folder `name` under `parent` and answers with the picker inside
 /// it.
-pub(in crate::web) async fn mkdir(
-    State(state): State<AppState>,
-    form: Mkdir,
-) -> Result<Destination, Refused> {
+pub async fn mkdir(State(state): State<AppState>, form: Mkdir) -> Result<Destination, Refused> {
     let name = form.name.trim();
     if !is_valid_dir_name(name) {
         return Err(refused(

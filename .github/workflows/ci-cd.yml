@@ -222,6 +222,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
       - run: askama-analyzer fmt --check
+      # The router is what the files of the pages say.
+      - run: sdo check
       - run: cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
 
   # The TypeScript and the committed assets built from it. Assets are

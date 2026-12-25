@@ -1,10 +1,14 @@
+use std::time::Duration;
+
 use askamastar::View as _;
 use futures_util::StreamExt as _;
 
-use super::download::tests::moving;
-use super::*;
+use super::download::moving;
 use crate::activity::Activity;
+use crate::aria2;
 use crate::poll::Snapshot;
+use crate::state::AppState;
+use crate::web::routes::index::*;
 
 #[test]
 fn an_empty_list_says_so_and_an_unreachable_service_is_not_an_empty_list() {
