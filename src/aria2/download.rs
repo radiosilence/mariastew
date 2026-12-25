@@ -324,7 +324,7 @@ impl Download {
     /// the only way to tell if a torrent is actually seeding.
     pub fn ratio(&self) -> Option<f64> {
         let (_, done) = self.display_totals();
-        (done > 0).then(|| self.upload_length as f64 / done as f64)
+        (done > 0).then_some(self.upload_length as f64 / done as f64)
     }
 
     pub fn health(&self) -> Health {
