@@ -23,11 +23,11 @@ fn refused(gid: &str, error: &AppError, words: &'static str) -> Refused {
 }
 
 #[post("/downloads/{gid}/pause")]
-pub(in crate::web) struct Pause {
+pub struct Pause {
     gid: String,
 }
 
-pub(in crate::web) async fn pause(
+pub async fn pause(
     State(state): State<AppState>,
     Pause { gid }: Pause,
 ) -> Result<Redirect, Refused> {
@@ -38,11 +38,11 @@ pub(in crate::web) async fn pause(
 }
 
 #[post("/downloads/{gid}/resume")]
-pub(in crate::web) struct Resume {
+pub struct Resume {
     gid: String,
 }
 
-pub(in crate::web) async fn resume(
+pub async fn resume(
     State(state): State<AppState>,
     Resume { gid }: Resume,
 ) -> Result<Redirect, Refused> {
@@ -53,14 +53,14 @@ pub(in crate::web) async fn resume(
 }
 
 #[post("/downloads/{gid}/remove")]
-pub(in crate::web) struct Remove {
+pub struct Remove {
     gid: String,
 }
 
 /// Clear a download: a finished one leaves the list with its files, an
 /// unfinished one goes with what it wrote (`library::remove`). The answer
 /// waits for aria2 to let go, so the button's own wait is the wait.
-pub(in crate::web) async fn remove(
+pub async fn remove(
     State(state): State<AppState>,
     CurrentSession(session): CurrentSession,
     Remove { gid }: Remove,

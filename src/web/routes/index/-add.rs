@@ -15,15 +15,15 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse as _, Response};
 use koan_kit_web as kit;
 
+use super::_destination::{Destination, Mkdir};
 use super::Downloads;
-use super::destination::{Destination, Mkdir};
 use crate::add::{self, Refused};
 use crate::auth::extract::CurrentSession;
 use crate::error::AppResult;
 use crate::state::AppState;
 
 /// The sheet's body, which `#add` reads as it opens.
-#[view("downloads/add.html")]
+#[view("index/-add.html")]
 struct Body {
     magnets: Magnets,
     destination: Destination,
@@ -31,7 +31,7 @@ struct Body {
 
 /// The magnet rows, `#magnets`, a `kit::RepeatField`: one row per magnet, or
 /// one blank row for none.
-#[view("downloads/add/magnets.html")]
+#[view("index/-add/magnets.html")]
 #[derive(Default)]
 struct Magnets {
     magnets: Vec<String>,
@@ -39,14 +39,11 @@ struct Magnets {
 
 /// Where the sheet reads its body.
 #[get("/add")]
-pub(in crate::web) struct AddSheet {}
+pub struct AddSheet {}
 
 /// The sheet's body as a fresh sheet has it: one blank row, the destinations at
 /// the top.
-pub(in crate::web) async fn fresh(
-    State(state): State<AppState>,
-    AddSheet {}: AddSheet,
-) -> AppResult<Response> {
+pub async fn fresh(State(state): State<AppState>, AddSheet {}: AddSheet) -> AppResult<Response> {
     let body = Body {
         magnets: Magnets::default(),
         destination: Destination::roots(&state),
@@ -59,7 +56,7 @@ pub(in crate::web) async fn fresh(
 
 /// One `magnet` per row.
 #[post("/add")]
-pub(in crate::web) struct Add {
+pub struct Add {
     magnet: Vec<String>,
     #[default(String::new())]
     dir: String,
@@ -99,7 +96,7 @@ fn refused_message(total: usize, refused: &[Refused]) -> String {
 /// Validation is all or nothing, because nothing has been added when it fails
 /// and the row at fault is the one to fix; starting is per magnet, since one
 /// already in the list is no reason to refuse the others.
-pub(in crate::web) async fn add(
+pub async fn add(
     State(state): State<AppState>,
     CurrentSession(session): CurrentSession,
     form: Add,

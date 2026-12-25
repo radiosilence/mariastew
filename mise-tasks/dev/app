@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Run mariastew against the aria2 at ARIA2_RPC_URL, showing each change in the open page"
 #MISE hide=true
-#MISE tools={"github:radiosilence/sando"="0.6.0"}
 #
 # On http://127.0.0.1:8080, with its roots in dev-data/. The OIDC settings are
 # required but never used: a debug build signs everybody in at this issuer.

@@ -1,12 +1,15 @@
+use std::time::Duration;
+
 use askamastar::View as _;
 
-use super::*;
-use crate::aria2::File as Aria2File;
+use crate::activity::Entry;
+use crate::aria2::{self, File as Aria2File, Status};
+use crate::web::routes::index::_download::*;
 
 /// A torrent halfway through, which most of these draw and vary one field
 /// of. Built through `Download::new` so a test cannot pin a combination
 /// the conversion would never produce.
-pub(in crate::web) fn moving() -> aria2::Download {
+pub(super) fn moving() -> aria2::Download {
     aria2::Download {
         gid: "abc".to_string(),
         total_length: 1_073_741_824,
@@ -19,7 +22,7 @@ pub(in crate::web) fn moving() -> aria2::Download {
     }
 }
 
-pub(in crate::web) fn finished() -> aria2::Download {
+pub(super) fn finished() -> aria2::Download {
     aria2::Download {
         completed_length: 1_073_741_824,
         download_speed: 0,

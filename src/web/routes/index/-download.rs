@@ -14,14 +14,11 @@ use askamastar::{Changes, Part, view};
 use axum::http::StatusCode;
 use koan_kit_web as kit;
 
-use super::actions::{Pause, Remove, Resume};
+use super::_actions::{Pause, Remove, Resume};
 use crate::activity::Entry;
 use crate::aria2::{self, Health, Status};
 use crate::live::Topic;
 use crate::state::AppState;
-
-#[cfg(test)]
-pub(super) mod tests;
 
 /// Files listed before the rest are folded into a count. A season pack is
 /// twenty entries and reads fine; a discography is five hundred and would be
@@ -30,25 +27,25 @@ const MAX_FILES_SHOWN: usize = 24;
 
 /// One download: `#dl-<gid>`, a panel that says how it is going, with
 /// disclosures that say what aria2 is doing.
-#[view("downloads/download.html")]
-pub(super) struct Download {
+#[view("index/-download.html")]
+pub struct Download {
     gid: String,
     name: String,
     /// The bar's numbers (`aria2::Download::progress_totals`): a total of
     /// nought is one not yet known, which the meter draws as waiting.
-    bytes: u64,
-    total: u64,
+    pub bytes: u64,
+    pub total: u64,
     /// The rate the bar's bytes move at (`progress_rate`), or aria2's own
     /// while a magnet has no size. Nought whenever nothing is being
     /// downloaded: a hash check, a finished or paused row. The page moves the
     /// bytes only at a rate above nought.
-    rate: u64,
+    pub rate: u64,
     /// When the reading last changed (`aria2::stamp`).
     measured_at_ms: i64,
     /// How far apart readings arrive: the poll's sleep and the round trip
     /// that brought this one. The page moves a reading for two of these, so a
     /// row runs on until the next is due and stops if it does not come.
-    every: Duration,
+    pub every: Duration,
     /// The meter's and the status's tone: the fast way to read a row at arm's
     /// length. The word beside it says the same for anyone who cannot see it.
     tone: kit::Tone,
@@ -148,13 +145,13 @@ impl Download {
     /// `d` with what this service knows of it. The log is by gid, and one with
     /// none (anything in aria2 before this pod started) is drawn without its
     /// panel.
-    pub(super) fn of(state: &AppState, d: &aria2::Download) -> Self {
+    pub fn of(state: &AppState, d: &aria2::Download) -> Self {
         let log = state.activity.entries(&d.gid);
         let clearing = state.clearing.contains(&d.gid);
         Self::new(d, log, clearing, state.config.poll_interval)
     }
 
-    fn new(d: &aria2::Download, log: Vec<Entry>, clearing: bool, poll: Duration) -> Self {
+    pub fn new(d: &aria2::Download, log: Vec<Entry>, clearing: bool, poll: Duration) -> Self {
         let health = d.health();
         // Not a health: nothing has been asked of the swarm, so this is a fact
         // about a request in flight. It still outranks the reading:
