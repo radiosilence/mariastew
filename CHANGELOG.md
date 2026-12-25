@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.6
+
+### Changed
+
+- **A list that changes order moves on the page.** Its rows are no longer sent again, so each keeps its focus, what is typed in it and what is open.
+
+### Internal
+
+- **A lint of Rust 1.101 is followed**, which failed the checks of a release.
+- **mise asks GitHub for the releases of our own tools.** Its index of versions can be hours behind, which had CI run an `sdo` from before the one it needs.
+
 ## 0.12.5
 
 ### Internal
