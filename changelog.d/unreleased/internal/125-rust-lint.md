@@ -1,0 +1,1 @@
+- **A lint of Rust 1.101 is followed**, which failed the checks of a release.
