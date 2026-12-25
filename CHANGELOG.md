@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.5
+
+### Internal
+
+- **The README begins with the logo.** It is the application's own icon, so the repository can be told by it on GitHub.
+- **`mise run dev` shows each change in the open page, without Docker.** It and `dev:mock` run mariastew under `sdo dev` with aria2, or its mock, beside it. A debug build signs itself in again after a restart.
+- **Templates are formatted with askama-analyzer 0.9.0, and CI requires it.** The check was advisory until they were.
+- **The web UI's code is laid out by address.** What answers at an address is in the file of `src/web/routes/` named for it, by the names of askamastar's file convention, and `sdo` writes the router from the files. askamastar is 0.7.0.
+
 ## 0.12.4
 
 ### Internal
