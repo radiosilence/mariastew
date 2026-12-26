@@ -19,7 +19,7 @@ jobs:
       contents: read
       issues: write
       statuses: read
-    uses: radiosilence/blit-workflows/.github/workflows/sdo-upgrade.yml@26ba5e6a03a1b9e53dc1643da0520be43312fce3
+    uses: radiosilence/blit-workflows/.github/workflows/sdo-upgrade.yml@b044446cc1f15e785af3823e2becd7bc1366acb6
     with:
       check: Checks
       command: mise run web:css
