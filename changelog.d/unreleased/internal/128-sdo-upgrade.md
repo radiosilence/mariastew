@@ -1,0 +1,1 @@
+- **The askamastar and kit crates upgrade themselves.** Each day a workflow runs `sdo upgrade`, compiles the stylesheet again, and merges the pull request once `Checks` has passed.
