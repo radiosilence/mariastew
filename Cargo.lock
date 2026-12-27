@@ -126,9 +126,9 @@ dependencies = [
 
 [[package]]
 name = "askamastar"
-version = "0.11.0"
+version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e20f679738d2c4fc456ede0883ebcf482cf3e2262efba868864df642dcd741e6"
+checksum = "3d14801ef0357d68cec69645ca2707a9dc064069c0a50fd85ea2be6492112b65"
 dependencies = [
  "askama",
  "askama_datastar",
@@ -154,9 +154,9 @@ dependencies = [
 
 [[package]]
 name = "askamastar-macros"
-version = "0.11.0"
+version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b963453d51bffae7091dd59c970344f095aba55bf6b8209cdba73c92a6a8443"
+checksum = "b975668ea4c7200830f9c16da2ca836ff6ec172ae19672022668a401d5c52dcc"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -485,7 +485,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1174,7 +1174,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1356,7 +1356,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
