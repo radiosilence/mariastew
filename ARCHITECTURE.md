@@ -144,7 +144,7 @@ An action changes something and draws none of the page:
   The kit says that in the question the action was asked by, and otherwise as a
   flash; a 401 sends the page to sign-in. Clear waits for aria2 to let go
   (`library::remove`), so the button's own wait is the wait, and the question
-  that cancelling an unfinished download asks closes when it is answered.
+  it asks first, on a finished download or not, closes when it is answered.
 - **Add**: the sheet is a `kit::Sheet::loads`, which reads its body
   afresh each time it opens, so an abandoned attempt leaves nothing behind. A
   batch that went in whole redirects to the page, which closes the sheet; the

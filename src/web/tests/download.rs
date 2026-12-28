@@ -255,17 +255,18 @@ fn a_download_with_no_history_shows_no_log_panel() {
     assert!(!draw(&moving()).contains("log-abc"));
 }
 
-/// A finished download is one press from leaving the list and the press
-/// keeps every file, so it says "clear" and asks nothing; an unfinished
-/// one deletes what it wrote, so it says so and asks first.
+/// Both ask first. A finished download keeps every file, so its button says
+/// "clear" and its question says the files stay; an unfinished one deletes
+/// what it wrote, and says so.
 #[test]
-fn clearing_keeps_a_finished_download_and_asks_before_deleting_an_unfinished_one() {
+fn clearing_asks_first_and_says_what_becomes_of_the_files() {
     let done = draw(&finished());
     assert!(
         done.contains(">clear<") || done.contains("clear</"),
         "{done}"
     );
-    assert!(!done.contains("data-ask"), "{done}");
+    assert!(done.contains("data-ask"), "{done}");
+    assert!(done.contains("the files stay"), "{done}");
 
     let unfinished = draw(&moving());
     assert!(unfinished.contains("cancel &#38; delete"), "{unfinished}");

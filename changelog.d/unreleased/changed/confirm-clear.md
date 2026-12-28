@@ -1,0 +1,1 @@
+- **Clearing a finished download asks first.** It left the list on one press, and could not be brought back. The files stay, as before.

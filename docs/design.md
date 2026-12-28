@@ -527,7 +527,8 @@ stopping an upload, not undoing a download, and deleting the episode would be
 astonishing. The finished button says **clear** rather than "stop seeding":
 what it means to whoever presses it is that they are finished with the row,
 and it keeps every file, which is the opposite of what the destructive button
-in the same slot on an unfinished row does.
+in the same slot on an unfinished row does. It asks first all the same, since
+the row cannot be brought back and seeding stops.
 
 Removal is asynchronous on both sides. aria2 has two calls for it and each
 refuses the other's downloads: `remove` stops one that is still running,

@@ -58,7 +58,7 @@
   {% endfilter %}
   {%- endif %}
   {#- "clear" on a finished row takes it off the list and keeps the files; on an unfinished row the same slot deletes
-      what it wrote, so it says both halves and asks first. One busy group per download, so pressing one disables the
+      what it wrote, so it says both halves. Each asks first. One busy group per download, so pressing one disables the
       other and the status turns while either runs. #}
   <div class="actions mt-3">
     {%- if clearing %}
@@ -87,6 +87,7 @@
             .icon(kit::icon::CHECK)
             .busy_key(gid)
             .post(Remove::at(self.gid.as_str()))
+            .confirm("clear this download? it stops seeding, and the files stay.", "clear")
             .class("flex-1")
     }}
     {%- else %}
