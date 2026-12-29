@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.9
+
+### Changed
+
+- **Clearing a finished download asks first.** It left the list on one press, and could not be brought back. The files stay, as before.
+
+### Internal
+
+- **The askamastar and kit crates upgrade themselves.** Each day a workflow runs `sdo upgrade`, compiles the stylesheet again, and merges the pull request once `Checks` has passed.
+- **Cargo dependencies updated.** `tokio`.
+- **Cargo dependencies updated.** `askamastar`.
+
 ## 0.12.8
 
 ### Internal
