@@ -1,0 +1,28 @@
+name: sdo upgrade
+
+# Moves askamastar, askama_datastar, koan-kit-web and sando to their latest
+# releases, compiles the stylesheet again, and merges the pull request once
+# `Checks` has passed. What fails is in an issue labelled `sdo-upgrade`. The
+# rest is in blit-workflows' README.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  upgrade:
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+      statuses: read
+    uses: radiosilence/blit-workflows/.github/workflows/sdo-upgrade.yml@b044446cc1f15e785af3823e2becd7bc1366acb6
+    with:
+      check: Checks
+      command: mise run web:css
+      app-client-id: ${{ vars.SDO_UPGRADE_CLIENT_ID }}
+    secrets:
+      app-private-key: ${{ secrets.SDO_UPGRADE_PRIVATE_KEY }}

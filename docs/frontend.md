@@ -8,6 +8,11 @@ job runs `mise run lint` (oxlint, and oxfmt in check mode, over the scripts and
 the deploy chart; `mise run fmt` applies it). Node packages are installed with
 aube from `aube-lock.yaml`.
 
+`.github/workflows/sdo-upgrade.yml` moves askamastar, askama_datastar and
+koan-kit-web to their latest releases each day, compiles the stylesheet again
+and merges the pull request once `Checks` has passed. What it cannot upgrade is
+in an issue labelled `sdo-upgrade`. The checks do not see how a page looks.
+
 ## Where the JavaScript lives
 
 Nowhere of the app's own. Datastar evaluates a `data-on:*` attribute as a
